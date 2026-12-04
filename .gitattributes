@@ -2,3 +2,4 @@
 # kept byte for byte, never given other line ends on checkout.
 src/cloc-fusion/cloc-fusion.html -text
 start-mz.cmd text eol=lf
+start-mz.command text eol=lf

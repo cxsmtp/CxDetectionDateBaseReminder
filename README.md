@@ -102,7 +102,7 @@ podman run --replace -d --name mission-zero -p 3000:3000 -v mission-zero-data:/d
 start-mz.cmd
 ```
 
-That is in cmd; in PowerShell, `.\start-mz.cmd`; or double-click it. On macOS and Ubuntu: `sh start-mz.cmd`. Before running it, `MZ_PORT`, `MZ_TZ` (for example `Asia/Dubai`), `MZ_HTTPS=off`, `MZ_NAME` and `MZ_VOLUME` change the port, the time zone, plain http, and the container's name and data volume; `MZ_DRY_RUN=1` prints the command without running it. In cmd set them with `set MZ_PORT=8443`; in PowerShell, `$env:MZ_PORT='8443'`; in a shell, `MZ_PORT=8443 sh start-mz.cmd`.
+That is in cmd; in PowerShell, `.\start-mz.cmd`; or double-click it. On Ubuntu: `sh start-mz.cmd`. On a Mac, [start-mz.command](start-mz.command) does the same and also starts Podman's machine (making it the first time) or Docker Desktop: `sh start-mz.command` in Terminal; to double-click it in Finder instead, run once `chmod +x start-mz.command; xattr -d com.apple.quarantine start-mz.command` (a downloaded file is neither runnable nor trusted until then). `sh start-mz.cmd` works on a Mac too. Before running it, `MZ_PORT`, `MZ_TZ` (for example `Asia/Dubai`), `MZ_HTTPS=off`, `MZ_NAME` and `MZ_VOLUME` change the port, the time zone, plain http, and the container's name and data volume; `MZ_DRY_RUN=1` prints the command without running it. In cmd set them with `set MZ_PORT=8443`; in PowerShell, `$env:MZ_PORT='8443'`; in a shell, `MZ_PORT=8443 sh start-mz.cmd`.
 
 **With your settings file**: fill in the [sample .env](public/sample.env), then:
 
