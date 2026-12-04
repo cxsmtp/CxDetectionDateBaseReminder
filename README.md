@@ -96,13 +96,13 @@ podman run --replace -d --name mission-zero -p 3000:3000 -v mission-zero-data:/d
 
 **Docker:** the same commands with `docker` in place of `podman`.
 
-**One file for Windows, macOS and Ubuntu: [start-mz.ps1](start-mz.ps1).** It uses Podman (or Docker when Podman is not installed), pulls the latest CxMissionZero, replaces a running `mission-zero` container (its data stays in the volume), and sets the time zone from the machine it runs on, so a customer's server runs schedules and reports on its own clock. With `mission-zero.env` next to it, those settings are used too.
+**One file for Windows, macOS and Ubuntu: [start-mz.cmd](start-mz.cmd).** It uses Podman (or Docker when Podman is not installed), starts Podman's machine when it is stopped, pulls the latest CxMissionZero, replaces a running `mission-zero` container (its data stays in the volume), and sets the time zone from the machine it runs on, so a customer's server runs schedules and reports on its own clock. With `mission-zero.env` next to it, those settings are used too. Nothing needs a permission changed: Windows runs a `.cmd` file as it is (no PowerShell execution policy applies), and a shell reads it as a script.
 
 ```
-powershell -ExecutionPolicy Bypass -File .\start-mz.ps1
+start-mz.cmd
 ```
 
-On macOS and Ubuntu: `sh start-mz.ps1`. Neither needs a permission changed. To run it as `./start-mz.ps1` instead, make it executable once: `chmod +x start-mz.ps1`. To run `.\start-mz.ps1` directly in Windows PowerShell, unblock the downloaded file and allow local scripts once: `Unblock-File .\start-mz.ps1`, then `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. Before running it, `MZ_PORT`, `MZ_TZ` (for example `Asia/Dubai`), `MZ_HTTPS=off`, `MZ_NAME` and `MZ_VOLUME` change the port, the time zone, plain http, and the container's name and data volume; `MZ_DRY_RUN=1` prints the command without running it. In PowerShell set them with `$env:MZ_PORT='8443'`; in a shell, `MZ_PORT=8443 sh start-mz.ps1`.
+That is in cmd; in PowerShell, `.\start-mz.cmd`; or double-click it. On macOS and Ubuntu: `sh start-mz.cmd`. Before running it, `MZ_PORT`, `MZ_TZ` (for example `Asia/Dubai`), `MZ_HTTPS=off`, `MZ_NAME` and `MZ_VOLUME` change the port, the time zone, plain http, and the container's name and data volume; `MZ_DRY_RUN=1` prints the command without running it. In cmd set them with `set MZ_PORT=8443`; in PowerShell, `$env:MZ_PORT='8443'`; in a shell, `MZ_PORT=8443 sh start-mz.cmd`.
 
 **With your settings file**: fill in the [sample .env](public/sample.env), then:
 

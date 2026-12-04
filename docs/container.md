@@ -19,7 +19,7 @@ podman run -d --name mission-zero -p 3000:3000 -v mission-zero-data:/data ghcr.i
 
 The same line works in PowerShell, cmd, bash and zsh.
 
-**One file for Windows, macOS and Ubuntu.** [start-mz.ps1](../start-mz.ps1) runs the command above with this machine's time zone (`TZ`), Podman or Docker, whichever is installed, and `mission-zero.env` when it sits next to it: `powershell -ExecutionPolicy Bypass -File .\start-mz.ps1` on Windows, `sh start-mz.ps1` on macOS and Ubuntu. `MZ_DRY_RUN=1` prints the command without running it. The same file serves both: each shell skips the other's half.
+**One file for Windows, macOS and Ubuntu.** [start-mz.cmd](../start-mz.cmd) runs the command above with this machine's time zone (`TZ`), Podman or Docker, whichever is installed, and `mission-zero.env` when it sits next to it: `start-mz.cmd` on Windows (in cmd; `.\start-mz.cmd` in PowerShell; or double-click it), `sh start-mz.cmd` on macOS and Ubuntu, with no permission to change. `MZ_DRY_RUN=1` prints the command without running it. The same file serves both: each shell skips the other's half.
 
 If the repository is private, so is the image:
 - Run `docker login ghcr.io` (or `podman login ghcr.io`) first, with a GitHub
