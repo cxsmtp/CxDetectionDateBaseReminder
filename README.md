@@ -96,6 +96,14 @@ podman run --replace -d --name mission-zero -p 3000:3000 -v mission-zero-data:/d
 
 **Docker:** the same commands with `docker` in place of `podman`.
 
+**One file for Windows, macOS and Ubuntu: [start-mz.ps1](start-mz.ps1).** It uses Podman (or Docker when Podman is not installed), pulls the latest CxMissionZero, replaces a running `mission-zero` container (its data stays in the volume), and sets the time zone from the machine it runs on, so a customer's server runs schedules and reports on its own clock. With `mission-zero.env` next to it, those settings are used too.
+
+```
+powershell -ExecutionPolicy Bypass -File .\start-mz.ps1
+```
+
+On macOS and Ubuntu: `sh start-mz.ps1`. Before running it, `MZ_PORT`, `MZ_TZ` (for example `Asia/Dubai`), `MZ_HTTPS=off`, `MZ_NAME` and `MZ_VOLUME` change the port, the time zone, plain http, and the container's name and data volume; `MZ_DRY_RUN=1` prints the command without running it. In PowerShell set them with `$env:MZ_PORT='8443'`; in a shell, `MZ_PORT=8443 sh start-mz.ps1`.
+
 **With your settings file**: fill in the [sample .env](public/sample.env), then:
 
 ```
