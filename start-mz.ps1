@@ -1,10 +1,14 @@
+#!/bin/sh
 echo --% >/dev/null;: ' | out-null
 <#'
 # ----------------------------------------------------------------------------------------------------------------------
 # Start CxMissionZero in a container: one file for Windows, macOS and Ubuntu.
 #
-#   Windows (PowerShell):   powershell -ExecutionPolicy Bypass -File .\start-mz.ps1
-#   macOS and Ubuntu:       sh start-mz.ps1
+#   Windows (PowerShell):   powershell -ExecutionPolicy Bypass -File .\start-mz.ps1   (no permission to change)
+#   macOS and Ubuntu:       sh start-mz.ps1                                          (no permission to change)
+#                       or  chmod +x start-mz.ps1   once, then   ./start-mz.ps1
+#   To run .\start-mz.ps1 directly on Windows instead: Unblock-File .\start-mz.ps1 once (a downloaded file is
+#   marked as from the internet), and allow local scripts: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 #
 # It uses Podman, or Docker when Podman is not installed; pulls the latest CxMissionZero; replaces a running
 # "mission-zero" container (its data stays in the "mission-zero-data" volume); and sets the time zone from this

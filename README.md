@@ -102,7 +102,7 @@ podman run --replace -d --name mission-zero -p 3000:3000 -v mission-zero-data:/d
 powershell -ExecutionPolicy Bypass -File .\start-mz.ps1
 ```
 
-On macOS and Ubuntu: `sh start-mz.ps1`. Before running it, `MZ_PORT`, `MZ_TZ` (for example `Asia/Dubai`), `MZ_HTTPS=off`, `MZ_NAME` and `MZ_VOLUME` change the port, the time zone, plain http, and the container's name and data volume; `MZ_DRY_RUN=1` prints the command without running it. In PowerShell set them with `$env:MZ_PORT='8443'`; in a shell, `MZ_PORT=8443 sh start-mz.ps1`.
+On macOS and Ubuntu: `sh start-mz.ps1`. Neither needs a permission changed. To run it as `./start-mz.ps1` instead, make it executable once: `chmod +x start-mz.ps1`. To run `.\start-mz.ps1` directly in Windows PowerShell, unblock the downloaded file and allow local scripts once: `Unblock-File .\start-mz.ps1`, then `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. Before running it, `MZ_PORT`, `MZ_TZ` (for example `Asia/Dubai`), `MZ_HTTPS=off`, `MZ_NAME` and `MZ_VOLUME` change the port, the time zone, plain http, and the container's name and data volume; `MZ_DRY_RUN=1` prints the command without running it. In PowerShell set them with `$env:MZ_PORT='8443'`; in a shell, `MZ_PORT=8443 sh start-mz.ps1`.
 
 **With your settings file**: fill in the [sample .env](public/sample.env), then:
 
