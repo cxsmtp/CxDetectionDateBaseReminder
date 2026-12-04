@@ -96,7 +96,7 @@ podman run --replace -d --name mission-zero -p 3000:3000 -v mission-zero-data:/d
 
 **Docker:** the same commands with `docker` in place of `podman`.
 
-**One file for Windows, macOS and Ubuntu: [start-mz.cmd](start-mz.cmd).** It uses Podman (or Docker when Podman is not installed), starts Podman's machine when it is stopped, pulls the latest CxMissionZero, replaces a running `mission-zero` container (its data stays in the volume), and sets the time zone from the machine it runs on, so a customer's server runs schedules and reports on its own clock. With `mission-zero.env` next to it, those settings are used too. Nothing needs a permission changed: Windows runs a `.cmd` file as it is (no PowerShell execution policy applies), and a shell reads it as a script.
+**One file for Windows, macOS and Ubuntu: [start-mz.cmd](start-mz.cmd).** It uses Podman (or Docker when Podman is not installed), starts Podman's machine when it is stopped, pulls the latest CxMissionZero, replaces a running `mission-zero` container (its data stays in the volume), and sets the time zone from the machine it runs on, so a customer's server runs schedules and reports on its own clock. With `mission-zero.env` next to it, those settings are used too. Once the container is up, it shows the administrator's sign-in from the log: the email and generated password on the first start; on a later start, who the administrator is, and the generated password while they have not chosen their own. Nothing needs a permission changed: Windows runs a `.cmd` file as it is (no PowerShell execution policy applies), and a shell reads it as a script.
 
 ```
 start-mz.cmd

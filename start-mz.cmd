@@ -9,7 +9,7 @@ rem
 rem It uses Podman, or Docker when Podman is not installed; pulls the latest CxMissionZero; replaces a running
 rem "mission-zero" container (its data stays in the "mission-zero-data" volume); and sets the time zone from this
 rem machine's own, so CxMissionZero's schedules and reports run on its clock. With mission-zero.env next to this file,
-rem its settings are used too. Optional, set before running it:
+rem its settings are used too. Then it shows the administrator's sign-in from CxMissionZero's log. Optional, set first:
 rem   MZ_PORT=3000         the port on this machine
 rem   MZ_TZ=Asia/Dubai     a time zone, instead of this machine's
 rem   MZ_HTTPS=off         plain http (HTTPS with a self-signed certificate is the default)
@@ -64,7 +64,25 @@ if errorlevel 1 (echo %ENGINE% could not start CxMissionZero. 1>&2& exit /b 1)
 set "SCHEME=https"
 if /i "%MZ_HTTPS%"=="off" set "SCHEME=http"
 echo CxMissionZero is starting at %SCHEME%://localhost:%PORT% (time zone %TZNAME%).
-echo First start: the administrator's email and password are in: %ENGINE% logs %NAME%
+echo Waiting for the administrator's sign-in in its log...
+
+rem Show the administrator's sign-in from the log: on the first start, the email and the generated password; on a
+rem later start, who the administrator is, and the generated password while they have not chosen their own yet.
+for /l %%i in (1,1,90) do (
+  %ENGINE% logs "%NAME%" 2>&1 | findstr /l /c:"[access]" /c:"Sign in with:" >nul && (
+    echo.
+    %ENGINE% logs "%NAME%" 2>&1 | findstr /l /c:"[access]" /c:"Sign in with:" /c:"Email:" /c:"Password:" /c:"choose your own password"
+    %ENGINE% logs "%NAME%" 2>&1 | findstr /l /c:"Users already set up" >nul && %ENGINE% exec "%NAME%" cat /data/first-admin-password.txt >nul 2>&1 && (
+      echo The first administrator has not chosen their own password yet. It is still:
+      %ENGINE% exec "%NAME%" cat /data/first-admin-password.txt
+    )
+    echo.
+    echo The whole log: %ENGINE% logs %NAME%
+    exit /b 0
+  )
+  ping -n 2 127.0.0.1 >nul
+)
+echo The sign-in is not in the log yet. See it with: %ENGINE% logs %NAME%
 exit /b 0
 ::END-OF-WINDOWS-PART
 # ---- macOS and Ubuntu: sh ---------------------------------------------------------------------------------------------
@@ -104,4 +122,23 @@ if ! "$ENGINE" info >/dev/null 2>&1; then echo "$ENGINE is not running or cannot
 "$ENGINE" "$@"
 SCHEME=https; if [ "${MZ_HTTPS:-}" = off ]; then SCHEME=http; fi
 echo "CxMissionZero is starting at $SCHEME://localhost:$PORT (time zone $TZ_NAME)."
-echo "First start: the administrator's email and password are in: $ENGINE logs $NAME"
+echo "Waiting for the administrator's sign-in in its log..."
+
+# Show the administrator's sign-in from the log: on the first start, the email and the generated password; on a later
+# start, who the administrator is, and the generated password while they have not chosen their own yet.
+i=0
+while [ "$i" -lt 90 ]; do
+  LOG=$("$ENGINE" logs "$NAME" 2>&1 || true)
+  if printf '%s\n' "$LOG" | grep -q -F -e '[access]' -e 'Sign in with:'; then
+    echo
+    printf '%s\n' "$LOG" | grep -F -e '[access]' -e 'Sign in with:' -e 'Email:' -e 'Password:' -e 'choose your own password' || true
+    if printf '%s\n' "$LOG" | grep -q -F 'Users already set up' && FIRST=$("$ENGINE" exec "$NAME" cat /data/first-admin-password.txt 2>/dev/null); then
+      echo "The first administrator has not chosen their own password yet. It is still: $FIRST"
+    fi
+    echo
+    echo "The whole log: $ENGINE logs $NAME"
+    exit 0
+  fi
+  i=$((i + 1)); sleep 1
+done
+echo "The sign-in is not in the log yet. See it with: $ENGINE logs $NAME"
