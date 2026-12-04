@@ -66,23 +66,28 @@ if /i "%MZ_HTTPS%"=="off" set "SCHEME=http"
 echo CxMissionZero is starting at %SCHEME%://localhost:%PORT% (time zone %TZNAME%).
 echo Waiting for the administrator's sign-in in its log...
 
-rem Show the administrator's sign-in from the log: on the first start, the email and the generated password; on a
-rem later start, who the administrator is, and the generated password while they have not chosen their own yet.
-for /l %%i in (1,1,90) do (
-  %ENGINE% logs "%NAME%" 2>&1 | findstr /l /c:"[access]" /c:"Sign in with:" >nul && (
-    echo.
-    %ENGINE% logs "%NAME%" 2>&1 | findstr /l /c:"[access]" /c:"Sign in with:" /c:"Email:" /c:"Password:" /c:"choose your own password"
-    %ENGINE% logs "%NAME%" 2>&1 | findstr /l /c:"Users already set up" >nul && %ENGINE% exec "%NAME%" cat /data/first-admin-password.txt >nul 2>&1 && (
-      echo The first administrator has not chosen their own password yet. It is still:
-      %ENGINE% exec "%NAME%" cat /data/first-admin-password.txt
-    )
-    echo.
-    echo The whole log: %ENGINE% logs %NAME%
-    exit /b 0
-  )
-  ping -n 2 127.0.0.1 >nul
+rem Wait until the log says the sign-in is ready, up to about 90 seconds.
+set "READY="
+for /l %%i in (1,1,90) do if not defined READY (
+  %ENGINE% logs "%NAME%" 2>&1 | findstr /l /c:"[access]" /c:"Sign in with:" >nul && set "READY=1"
+  if not defined READY ping -n 2 127.0.0.1 >nul
 )
-echo The sign-in is not in the log yet. See it with: %ENGINE% logs %NAME%
+if not defined READY echo The sign-in is not in the log yet. See it with: %ENGINE% logs %NAME%
+
+rem The administrator: from the first start's "Email:" line, or a later start's "an administrator is ..." line.
+set "ADMINUSER=admin@mission-zero.local"
+for /f "tokens=2" %%e in ('%ENGINE% logs "%NAME%" 2^>^&1 ^| findstr /l /c:"Email:"') do set "ADMINUSER=%%e"
+for /f "tokens=11" %%e in ('%ENGINE% logs "%NAME%" 2^>^&1 ^| findstr /l /c:"an administrator is"') do set "ADMINUSER=%%e"
+if "%ADMINUSER:~-1%"=="." set "ADMINUSER=%ADMINUSER:~0,-1%"
+rem The generated password: kept in /data until the administrator chooses their own (letters, digits and dashes only).
+set "ADMINPASS="
+for /f "delims=" %%p in ('%ENGINE% exec "%NAME%" cat /data/first-admin-password.txt 2^>nul') do set "ADMINPASS=%%p"
+
+echo The whole log: %ENGINE% logs %NAME%
+echo.
+echo Username: %ADMINUSER%
+if defined ADMINPASS echo Password: %ADMINPASS%   (to see it again: %ENGINE% exec %NAME% cat /data/first-admin-password.txt)
+if not defined ADMINPASS echo Password: the one the administrator chose at first sign-in. Lost it? %ENGINE% exec %NAME% node scripts/reset-admin.mjs
 exit /b 0
 ::END-OF-WINDOWS-PART
 # ---- macOS and Ubuntu: sh ---------------------------------------------------------------------------------------------
@@ -124,21 +129,22 @@ SCHEME=https; if [ "${MZ_HTTPS:-}" = off ]; then SCHEME=http; fi
 echo "CxMissionZero is starting at $SCHEME://localhost:$PORT (time zone $TZ_NAME)."
 echo "Waiting for the administrator's sign-in in its log..."
 
-# Show the administrator's sign-in from the log: on the first start, the email and the generated password; on a later
-# start, who the administrator is, and the generated password while they have not chosen their own yet.
-i=0
+# Wait until the log says the sign-in is ready, up to about 90 seconds.
+i=0; READY=
 while [ "$i" -lt 90 ]; do
-  LOG=$("$ENGINE" logs "$NAME" 2>&1 || true)
-  if printf '%s\n' "$LOG" | grep -q -F -e '[access]' -e 'Sign in with:'; then
-    echo
-    printf '%s\n' "$LOG" | grep -F -e '[access]' -e 'Sign in with:' -e 'Email:' -e 'Password:' -e 'choose your own password' || true
-    if printf '%s\n' "$LOG" | grep -q -F 'Users already set up' && FIRST=$("$ENGINE" exec "$NAME" cat /data/first-admin-password.txt 2>/dev/null); then
-      echo "The first administrator has not chosen their own password yet. It is still: $FIRST"
-    fi
-    echo
-    echo "The whole log: $ENGINE logs $NAME"
-    exit 0
-  fi
+  if "$ENGINE" logs "$NAME" 2>&1 | grep -q -F -e '[access]' -e 'Sign in with:'; then READY=1; break; fi
   i=$((i + 1)); sleep 1
 done
-echo "The sign-in is not in the log yet. See it with: $ENGINE logs $NAME"
+if [ -z "$READY" ]; then echo "The sign-in is not in the log yet. See it with: $ENGINE logs $NAME"; fi
+
+# The administrator: from the first start's "Email:" line, or a later start's "an administrator is ..." line.
+ADMIN_USER=$("$ENGINE" logs "$NAME" 2>&1 | sed -n 's/^ *Email: *\([^ ]*\).*$/\1/p; s/^.*an administrator is \([^ ]*\)\. Lost.*$/\1/p' | tail -n 1 || true)
+if [ -z "$ADMIN_USER" ]; then ADMIN_USER=admin@mission-zero.local; fi
+# The generated password: kept in /data until the administrator chooses their own.
+ADMIN_PASS=$("$ENGINE" exec "$NAME" cat /data/first-admin-password.txt 2>/dev/null || true)
+
+echo "The whole log: $ENGINE logs $NAME"
+echo
+echo "Username: $ADMIN_USER"
+if [ -n "$ADMIN_PASS" ]; then echo "Password: $ADMIN_PASS   (to see it again: $ENGINE exec $NAME cat /data/first-admin-password.txt)"
+else echo "Password: the one the administrator chose at first sign-in. Lost it? $ENGINE exec $NAME node scripts/reset-admin.mjs"; fi
