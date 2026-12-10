@@ -1124,7 +1124,7 @@ const { impactFor, monthlyImpact } = registerImpactRoutes(app, {
 // ---- Labs → Value Map: src/routes/value-map.js ---------------------------------------------------------------------------
 registerValueMapRoutes(app, {
   tenancy, valueMap, knownAddresses, settingsStore, productActive, resolveAutomationSession, requireFeature,
-  requirePermission, asyncRoute, audit, adminActor, impactFor, scmHosts, githubClient, githubConfig,
+  requirePermission, asyncRoute, audit, adminActor, impactFor, gitSets, cloneHostAllowed,
 });
 
 // ---- Get help (support cases and requests): src/routes/support.js -----------------------------------------------------

@@ -149,7 +149,9 @@ const BOT_WORDS = /(\[bot\]|(^|[^a-z0-9])(bot|bots|robot|ci|cd|svc|build|builder
  * API key's client), no-reply addresses, and names that are only an id (a client id or a UUID).
  */
 export function isBot({ username = '', email = '', name = '' } = {}) {
-  const all = [username, email, name].map((v) => text(v, 300)).filter(Boolean);
+  // An address by its name part only: a word in a domain (ci@… is a bot; jane@build.acme.com is not).
+  const local = (v) => (v.includes('@') ? v.slice(0, v.lastIndexOf('@')).replace(/\+.*$/, '') : v);
+  const all = [username, email, name].map((v) => local(text(v, 300))).filter(Boolean);
   if (!all.length) return false;
   if (all.some((v) => BOT_WORDS.test(v))) return true;
   const u = text(username, 300);
@@ -349,8 +351,10 @@ export class ValueMapStore {
     this.#dirtyIndex = true;
   }
 
-  setLicence({ licensed, locPerDeveloper }, by = '', now = new Date()) {
-    this.#index.licence = { licensed: Math.max(0, Math.round(Number(licensed) || 0)), locPerDeveloper: Math.max(1, Math.round(Number(locPerDeveloper) || 15_000_000)), by, at: now.toISOString() };
+  setLicence({ licensed, locPerDeveloper, bots = [] }, by = '', now = new Date()) {
+    // More bots, by name patterns ("svc-*", "*jenkins*"): an Admin's, as cloc-fusion's configuration has them.
+    const patterns = (Array.isArray(bots) ? bots : String(bots ?? '').split(/[\n,]+/)).map((b) => text(b, 80)).filter((b) => b && /^[\w.@+*?[\]-]+$/.test(b)).slice(0, 50);
+    this.#index.licence = { licensed: Math.max(0, Math.round(Number(licensed) || 0)), locPerDeveloper: Math.max(1, Math.round(Number(locPerDeveloper) || 15_000_000)), bots: [...new Set(patterns)], by, at: now.toISOString() };
     this.#dirtyIndex = true;
   }
 

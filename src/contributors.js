@@ -1,120 +1,167 @@
 /**
  * Contributing developers, as licences count them (Labs → Value Map, from MZ-01.01.24): the unique people who
- * committed to the repositories the tenant scans, over the last 90 days (up to 12 months on request), read from each
- * repository's git host through the connections under Settings (GitHub, GitLab, Azure DevOps, Bitbucket). Bots and
- * service accounts are counted apart. One person is one email address (any case, without a "+tag"), else one name.
+ * committed to the repositories the tenant scans, over the last 90 days (up to 12 months on request). Bots and
+ * service accounts are counted apart. One person is one email address (any case, without a "+tag"), else one login,
+ * else one name.
+ *
+ * Read the way cloc-fusion reads them (src/cloc-fusion/, the engine the calculator's Count from git uses), through
+ * the Admin's git connections (GitHub, GitLab, Azure DevOps, Bitbucket Cloud and Data Center): each scanned
+ * repository is found in its organization's list (its default branch, its id), and the commits of its default
+ * branch in the window are read with cloc-fusion's provider: merge commits left out, the committer's date deciding
+ * the window, every page followed as the host gives it, rate limits and server errors retried, an empty repository
+ * read as no commits.
  *
  * And the code fence: one contributing developer covers up to 15 million lines of code (the default; an Admin can
  * change it). Code past that counts more contributing developers, so usage is given both ways: by developers, by
  * lines of code, and the higher of the two, against the licensed number.
  */
-import { branchName } from './cxone/branches.js';
-import { onGitHub, parseRepoUrl } from './github/blame.js';
-import { cloneAuthFor, providerOf, SCM_LABELS } from './scm/providers.js';
-import { isBot, normalEmail } from './value-map.js';
+import { SCM_PROVIDERS } from './scm/providers.js';
+import { connectionSource, listRepositories, openSession } from './fusion-git.js';
+import { isBot as engineBot } from './cloc-fusion/commits.js';
+import { globToRegExp } from './cloc-fusion/languages.js';
+import { isBot as nameBot, normalEmail } from './value-map.js';
 
 export const WINDOW_DAYS = [90, 180, 365];
 export const DEFAULT_LOC_PER_DEVELOPER = 15_000_000;
 const DAY = 86_400_000;
-const MAX_PAGES = 30; // 3,000 commits a branch: enough to know who committed, kind to the git host
 
 const text = (v, max = 300) => (v === null || v === undefined ? '' : String(v).trim().slice(0, max));
 
-/** One commit author, as the git host gives it: { email, name, login, at }. */
-const author = (email, name, at, login = '') => ({ email: text(email, 300), name: text(name, 200), login: text(login, 200), at: Date.parse(at) || 0 });
-
-/** "Jane Doe <jane@acme.com>" (Bitbucket Cloud's raw author). */
-function parseRaw(raw) {
-  const m = text(raw, 400).match(/^(.*?)\s*<([^>]+)>\s*$/);
-  return m ? { name: m[1], email: m[2] } : { name: text(raw, 200), email: '' };
+/**
+ * A repository address, as a key for finding it in its host's list: lower case, decoded, without ".git", "_git",
+ * Bitbucket's "scm/" (and what a server puts before it), GitLab's "/-/…" pages, Bitbucket Data Center's web pages
+ * (projects/P/repos/r/browse) or Azure DevOps' SSH form. { host, key, org } or null.
+ */
+export function repoKey(address) {
+  const value = text(address, 500);
+  let host;
+  let path;
+  let m = /^(?:ssh:\/\/)?git@([^:/]+)(?::\d+)?[:/](.+)$/i.exec(value);
+  if (m) [host, path] = [m[1], m[2]];
+  else {
+    try {
+      const url = new URL(value);
+      host = url.host;
+      path = url.pathname;
+    } catch {
+      return null;
+    }
+  }
+  host = host.toLowerCase();
+  let parts = path.split('/').filter(Boolean).map((p) => {
+    try {
+      return decodeURIComponent(p);
+    } catch {
+      return p;
+    }
+  });
+  if (!parts.length) return null;
+  parts[parts.length - 1] = parts.at(-1).replace(/\.git$/i, '');
+  const dash = parts.indexOf('-');
+  if (dash > 0) parts = parts.slice(0, dash); // GitLab: group/project/-/tree/main
+  if (host === 'ssh.dev.azure.com') {
+    host = 'dev.azure.com';
+    if (parts[0] === 'v3') parts = parts.slice(1);
+    parts = [...parts.slice(0, 2), '_git', ...parts.slice(2)];
+  }
+  const vs = host.match(/^([^.]+)\.visualstudio\.com$/);
+  if (vs) {
+    host = 'dev.azure.com';
+    parts = [vs[1], ...parts.filter((p) => p !== 'DefaultCollection')];
+  }
+  const git = parts.indexOf('_git');
+  if (git > 0) {
+    // Azure DevOps: org/project/_git/repo (Server: …/collection/project/_git/repo).
+    const segs = [...parts.slice(0, git), parts[git + 1]].filter(Boolean);
+    return { host, key: segs.join('/').toLowerCase(), org: segs.length >= 3 ? segs.at(-3) : segs[0], segs };
+  }
+  const projects = parts.indexOf('projects');
+  if (projects >= 0 && parts[projects + 2] === 'repos') {
+    const key = `${parts[projects + 1]}/${parts[projects + 3]}`;
+    return { host, key: key.toLowerCase(), org: parts[projects + 1], segs: [parts[projects + 1], parts[projects + 3]] };
+  }
+  const scm = parts.indexOf('scm');
+  if (scm >= 0 && parts.length >= scm + 3) return { host, key: parts.slice(scm + 1, scm + 3).join('/').toLowerCase(), org: parts[scm + 1], segs: parts.slice(scm + 1, scm + 3) };
+  if (parts.length < 2) return null;
+  return { host, key: parts.join('/').toLowerCase(), org: parts[0], segs: parts };
 }
 
+/** What a listed repository is known by: the same key, from its clone address. */
+const listedKey = (r) => repoKey(r.url)?.key ?? '';
+
 /**
- * Who committed to one branch of a repository since `since` (ISO). `hosts`: as readProtected takes it (scmHosts and
- * the GitHub client). Resolves { provider, repo, authors: [{ email, name, login, at }], error } (provider '' when the
- * address is not on a connected host).
+ * Who committed to each scanned repository (`repos`: their addresses) in the last `windowDays`, through the Admin's
+ * git connections (`sets`: src/scm/instances.js, as the calculator's Count from git takes them). `allowHost`: may a
+ * host be called. Resolves { authors: [{ email, name, login, at, repo }], repos, read, unread, errors }.
  */
-export async function readCommitAuthors(repoUrl, branch, since, hosts) {
-  const repo = parseRepoUrl(repoUrl);
-  if (!repo) return { provider: '', repo: '', authors: [], error: '' };
-  const where = `${repo.owner}/${repo.repo}`;
-  const provider = providerOf(repo, hosts.configs, hosts.githubApiUrl);
-  const base = { provider, label: SCM_LABELS[provider] ?? '', repo: where, authors: [], error: '' };
-  const ref = branchName(branch);
-  const sinceMs = Date.parse(since) || 0;
-  const out = [];
-  try {
-    if (provider === 'github') {
-      if (!hosts.github || !onGitHub(repo, hosts.githubApiUrl)) return { ...base, provider: '' };
-      for (let page = 1; page <= MAX_PAGES; page += 1) {
-        const body = await hosts.github.rest(`/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/commits`, { ...(ref ? { sha: ref } : {}), since, per_page: 100, page });
-        const list = Array.isArray(body) ? body : [];
-        for (const c of list) out.push(author(c?.commit?.author?.email, c?.commit?.author?.name, c?.commit?.author?.date, c?.author?.login));
-        if (list.length < 100) break;
+export async function readTenantContributors(repos, { sets = [], allowHost = () => true, windowDays = 365, now = Date.now(), fetchImpl = null } = {}) {
+  const since = new Date(now - windowDays * DAY).toISOString();
+  const sources = [];
+  for (const set of sets) {
+    for (const provider of SCM_PROVIDERS) {
+      const cfg = provider === 'github' ? set.github : set.scm?.[provider];
+      if (!cfg?.token) continue;
+      try {
+        sources.push(connectionSource(provider, cfg, `${provider}-${set.n}`));
+      } catch {
+        // An address the server may not call: not used.
       }
-    } else if (provider === 'gitlab') {
-      if (!hosts.configs.gitlab.token) return { ...base, provider: '' };
-      for (let page = 1; page <= MAX_PAGES; page += 1) {
-        const list = await hosts.clients.gitlab.get(`/projects/${encodeURIComponent(where)}/repository/commits`, { ...(ref ? { ref_name: ref } : {}), since, per_page: 100, page });
-        const rows = Array.isArray(list) ? list : [];
-        for (const c of rows) out.push(author(c?.author_email, c?.author_name, c?.authored_date ?? c?.created_at));
-        if (rows.length < 100) break;
-      }
-    } else if (provider === 'azure') {
-      if (!hosts.clients.azure || !cloneAuthFor(repo.cloneUrl, hosts.configs, 'azure')) return { ...base, provider: '' };
-      const project = repo.owner.split('/').at(-1);
-      for (let page = 0; page < MAX_PAGES; page += 1) {
-        const body = await hosts.clients.azure.org.get(`/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(repo.repo)}/commits`, {
-          'searchCriteria.fromDate': since,
-          ...(ref ? { 'searchCriteria.itemVersion.version': ref } : {}),
-          'searchCriteria.$top': 100,
-          'searchCriteria.$skip': page * 100,
-          'api-version': '7.1',
-        });
-        const rows = Array.isArray(body?.value) ? body.value : [];
-        for (const c of rows) out.push(author(c?.author?.email, c?.author?.name, c?.author?.date));
-        if (rows.length < 100) break;
-      }
-    } else if (provider === 'bitbucket') {
-      if (!hosts.configs.bitbucket.token) return { ...base, provider: '' };
-      const client = hosts.clients.bitbucket;
-      if (hosts.configs.bitbucket.kind === 'cloud') {
-        for (let page = 1; page <= MAX_PAGES; page += 1) {
-          const body = await client.get(`/repositories/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/commits${ref ? `/${encodeURIComponent(ref)}` : ''}`, { pagelen: 100, page });
-          const rows = Array.isArray(body?.values) ? body.values : [];
-          let older = false;
-          for (const c of rows) {
-            const { name, email } = parseRaw(c?.author?.raw);
-            const a = author(email, c?.author?.user?.display_name || name, c?.date, c?.author?.user?.nickname);
-            if (a.at && a.at < sinceMs) older = true;
-            out.push(a);
-          }
-          if (older || !body?.next || rows.length < 100) break; // newest first: past the window, stop
-        }
-      } else {
-        const project = repo.owner.replace(/^scm\//i, '');
-        for (let start = 0, page = 0; page < MAX_PAGES; page += 1) {
-          const body = await client.get(`/rest/api/1.0/projects/${encodeURIComponent(project)}/repos/${encodeURIComponent(repo.repo)}/commits`, { ...(ref ? { until: ref } : {}), limit: 100, start });
-          const rows = Array.isArray(body?.values) ? body.values : [];
-          let older = false;
-          for (const c of rows) {
-            const a = author(c?.author?.emailAddress, c?.author?.displayName ?? c?.author?.name, new Date(Number(c?.authorTimestamp) || 0).toISOString(), c?.author?.slug ?? c?.author?.name);
-            if (a.at && a.at < sinceMs) older = true;
-            out.push(a);
-          }
-          if (older || body?.isLastPage !== false || !rows.length) break;
-          start = Number(body?.nextPageStart) || start + rows.length;
-        }
-      }
-    } else {
-      return base;
     }
-  } catch (error) {
-    const status = Number(error?.status) || 0;
-    const reason = status === 401 || status === 403 ? 'the token may not read its commits' : status === 404 ? 'not found, or the token cannot see it' : 'not readable now';
-    return { ...base, authors: out.filter((a) => a.at >= sinceMs), error: `${base.label} ${where}: ${reason}.` };
   }
-  return { ...base, authors: out.filter((a) => a.at >= sinceMs) };
+  const wanted = new Map();
+  for (const address of repos) {
+    const k = repoKey(address);
+    if (k && !wanted.has(`${k.host}\u0000${k.key}`)) wanted.set(`${k.host}\u0000${k.key}`, { address, ...k });
+  }
+  const listed = new Map(); // source key + org → Map(repo key → listed repo)
+  const errors = [];
+  const authors = [];
+  let read = 0;
+  let unread = 0;
+  for (const want of wanted.values()) {
+    // The connections on that host (an Azure DevOps one only for its own organisation's repositories).
+    const candidates = sources.filter((s) => s.gitHost === want.host || (s.provider === 'azure' && want.host === 'dev.azure.com' && s.gitHost.endsWith('.visualstudio.com')));
+    let done = false;
+    for (const source of candidates) {
+      // The organisation to list: Azure DevOps Server's collection is the connection's own; a GitLab served under a
+      // path (https://host/gitlab) has that path before the group.
+      let org = want.org;
+      if (source.provider === 'azure' && !source.org.startsWith('dev.azure.com/')) org = source.engine.defaultOrg;
+      if (source.provider === 'gitlab') {
+        const prefix = new URL(source.apiUrl).pathname.replace(/\/api\/v\d+\/?$/, '').split('/').filter(Boolean);
+        const own = want.segs.slice(0, prefix.length).map((p) => p.toLowerCase()).join('/') === prefix.map((p) => p.toLowerCase()).join('/');
+        if (prefix.length && own) org = want.segs[prefix.length] ?? org;
+      }
+      const cacheKey = `${source.key}\u0000${org.toLowerCase()}`;
+      if (!listed.has(cacheKey)) {
+        try {
+          const list = await listRepositories(source, { orgs: [org] }, { allowHost, fetchImpl, max: 20_000 });
+          listed.set(cacheKey, new Map(list.repositories.map((r) => [listedKey(r), r])));
+        } catch (error) {
+          errors.push(`${source.label} ${org}: ${text(error.message, 200)}`);
+          listed.set(cacheKey, new Map());
+        }
+      }
+      const repo = listed.get(cacheKey).get(want.key);
+      if (!repo) continue;
+      try {
+        const { provider, api, conn } = openSession(source, { allowHost, fetchImpl });
+        const engineRepo = { id: repo.id, name: repo.name, fullName: repo.fullName, org: repo.org, project: repo.project, defaultBranch: repo.branch || null, provider: conn.provider };
+        const history = repo.empty || !engineRepo.defaultBranch ? { commits: [] } : await provider.commits(api, engineRepo, since, conn);
+        for (const c of history.commits ?? []) {
+          if (c.merge || !(c.t >= now - windowDays * DAY)) continue;
+          authors.push({ email: text(c.email, 300), name: text(c.name, 200), login: text(c.login, 200), at: c.t, repo: repo.fullName });
+        }
+        read += 1;
+        done = true;
+        break;
+      } catch (error) {
+        errors.push(`${source.label} ${repo.fullName}: ${text(error.message, 200)}`);
+      }
+    }
+    if (!done) unread += 1;
+  }
+  return { authors, repos: wanted.size, read, unread, errors: [...new Set(errors)] };
 }
 
 /** Who a commit author is, as one person: the email without case or "+tag", else the login, else the name. */
@@ -131,7 +178,14 @@ export function authorKey(a) {
  * Everyone who committed, one each, for every window: { [days]: { developers, bots, people: [...], botList: [...] } }.
  * `authors`: every author of every repository read (with `repo`). A login that is an email's name part is that person.
  */
-export function contributorsByWindow(authors, now = Date.now(), windows = WINDOW_DAYS) {
+export function contributorsByWindow(authors, now = Date.now(), windows = WINDOW_DAYS, { bots = [] } = {}) {
+  const extra = bots.map((g) => {
+    try {
+      return globToRegExp(String(g).trim().toLowerCase());
+    } catch {
+      return null;
+    }
+  }).filter(Boolean);
   const byKey = new Map();
   for (const a of authors) {
     const key = authorKey(a);
@@ -145,9 +199,13 @@ export function contributorsByWindow(authors, now = Date.now(), windows = WINDOW
     had.last = Math.max(had.last, a.at);
     byKey.set(key, had);
   }
-  // jdoe (a login) and jdoe@acme.com (an email): one person.
+  // jdoe (a login) and jdoe@acme.com (an email): one person, when only one address has that name part.
   const mailByLocal = new Map();
-  for (const p of byKey.values()) if (p.key.startsWith('e:')) mailByLocal.set(p.key.slice(2).split('@')[0], p);
+  for (const p of byKey.values()) {
+    if (!p.key.startsWith('e:')) continue;
+    const local = p.key.slice(2).split('@')[0];
+    mailByLocal.set(local, mailByLocal.has(local) ? null : p);
+  }
   for (const [key, p] of [...byKey]) {
     if (!key.startsWith('u:')) continue;
     const mail = mailByLocal.get(key.slice(2));
@@ -165,9 +223,11 @@ export function contributorsByWindow(authors, now = Date.now(), windows = WINDOW
     for (const p of byKey.values()) {
       if (p.last < since) continue;
       const row = { name: [...p.names][0] ?? [...p.logins][0] ?? [...p.emails][0] ?? '', emails: [...p.emails].sort(), logins: [...p.logins].sort(), repos: p.repos.size, commits: p.commits, lastCommitAt: new Date(p.last).toISOString() };
-      // GitHub's private address ("…@users.noreply.github.com") is a person's: its login inside decides.
-      // A "+tag" is the person's own (jane+ci@acme.com is Jane): only the address without it is looked at.
-      const bot = [...[...p.emails].filter((e) => !/@users\.noreply\.github\.com$/.test(e)).map((e) => normalEmail(e) || e), ...p.names, ...p.logins].some((v) => isBot({ username: v }));
+      // A bot as cloc-fusion knows them ([bot], Dependabot, Renovate, GitHub Actions, Jenkins…), a login or a name that
+      // is plainly one, or one of the Admin's own patterns ("svc-*", "*jenkins*"). An address is looked at by its name
+      // part only: a word in a domain (build.acme.com) never makes a person a bot.
+      const values = [...p.emails, ...p.names, ...p.logins];
+      const bot = values.some((v) => engineBot(v, '')) || [...p.logins, ...p.names, ...[...p.emails].filter((e) => !/@users\.noreply\.github\.com$/.test(e)).map((e) => (normalEmail(e) || e).split('@')[0])].some((v) => nameBot({ username: v, name: 'x' })) || (extra.length && values.some((v) => extra.some((re) => re.test(v.toLowerCase()))));
       (bot ? botList : people).push(row);
     }
     people.sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name));

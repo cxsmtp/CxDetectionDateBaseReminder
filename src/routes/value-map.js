@@ -11,7 +11,7 @@
 import { listProjects } from '../cxone/projects.js';
 import { readUsers } from '../govern/ingest.js';
 import { mergePeople, valueMapView } from '../value-map.js';
-import { WINDOW_DAYS, compactAuthors, contributorsByWindow, licenceUsage, readCommitAuthors } from '../contributors.js';
+import { WINDOW_DAYS, compactAuthors, contributorsByWindow, licenceUsage, readTenantContributors } from '../contributors.js';
 import { logSafe } from './shared.js';
 
 const HOUR = 3_600_000;
@@ -20,7 +20,6 @@ const SINCE = { all: null, 365: 365, 90: 90, 30: 30 };
 /** A tick's budget: it stops starting new work after this long (it never interrupts a read). */
 const TICK_BUDGET_MS = Math.max(1000, Number(process.env.VALUE_MAP_TICK_MS ?? 20_000) || 20_000);
 const SCAN_PAGES = 50;
-const MAX_REPO_BRANCHES = Math.max(1, Number(process.env.VALUE_MAP_REPO_BRANCHES ?? 400) || 400);
 
 /**
  * @param {import('express').Express} app
@@ -29,17 +28,11 @@ const MAX_REPO_BRANCHES = Math.max(1, Number(process.env.VALUE_MAP_REPO_BRANCHES
 export function registerValueMapRoutes(app, d) {
   const {
     tenancy, valueMap, knownAddresses, settingsStore, productActive, resolveAutomationSession, requireFeature,
-    requirePermission, asyncRoute, audit, adminActor, impactFor, scmHosts, githubClient, githubConfig,
+    requirePermission, asyncRoute, audit, adminActor, impactFor, gitSets, cloneHostAllowed,
   } = d;
 
   const busy = new Set();
   const nudged = new Set();
-
-  function hosts() {
-    const settings = settingsStore.get();
-    const { configs, clients } = scmHosts(settings);
-    return { github: githubClient(settings), githubApiUrl: githubConfig(settings).apiUrl, configs, clients };
-  }
 
   const older = (iso, ms, now) => !iso || now - (Date.parse(iso) || 0) > ms;
 
@@ -86,30 +79,19 @@ export function registerValueMapRoutes(app, d) {
     valueMap.setLoc(found);
   }
 
-  /** Who committed to the repositories scanned in the last 12 months, on the branches scanned. */
+  /**
+   * Who committed to the repositories scanned in the last 12 months: each one's default branch, read the way
+   * cloc-fusion reads it, through the Admin's git connections (src/contributors.js).
+   */
   async function readContributors(now) {
     const since = new Date(now - 365 * DAY).toISOString();
-    const h = hosts();
-    const pairs = [];
+    const urls = [];
     for (const [projectId, meta] of Object.entries(valueMap.index.projects)) {
       if (meta.removed || !meta.repoUrl) continue;
-      const branches = new Set(valueMap.project(projectId).scans.filter((s) => s.at && s.at >= since).map((s) => s.b));
-      for (const b of branches) pairs.push([meta.repoUrl, b]);
+      if (valueMap.project(projectId).scans.some((s) => s.at && s.at >= since)) urls.push(meta.repoUrl);
     }
-    const authors = [];
-    const errors = [];
-    let unread = 0;
-    for (const [repoUrl, branch] of pairs.slice(0, MAX_REPO_BRANCHES)) {
-      const r = await readCommitAuthors(repoUrl, branch, since, h);
-      if (!r.provider) {
-        unread += 1;
-        continue;
-      }
-      if (r.error) errors.push(r.error);
-      for (const a of r.authors) authors.push({ ...a, repo: r.repo });
-    }
-    unread += Math.max(0, pairs.length - MAX_REPO_BRANCHES);
-    valueMap.setContributors({ authors: compactAuthors(authors), repos: new Set(pairs.map(([u]) => u)).size, unread, errors: [...new Set(errors)] });
+    const r = await readTenantContributors(urls, { sets: gitSets(settingsStore.get()), allowHost: (host) => cloneHostAllowed(host), windowDays: 365, now });
+    valueMap.setContributors({ authors: compactAuthors(r.authors), repos: r.repos, unread: r.unread, errors: r.errors });
   }
 
   /** A minute's reading of one tenant's history. */
@@ -171,7 +153,7 @@ export function registerValueMapRoutes(app, d) {
   /** Contributing developers and licence usage, for a window (90 days by default, up to 12 months). */
   function usageOf(days, now = Date.now()) {
     const idx = valueMap.index;
-    const windows = idx.contributors ? contributorsByWindow(idx.contributors.authors ?? [], now) : null;
+    const windows = idx.contributors ? contributorsByWindow(idx.contributors.authors ?? [], now, WINDOW_DAYS, { bots: idx.licence.bots ?? [] }) : null;
     const since = new Date(now - days * DAY).toISOString();
     // The code counted: each project scanned in the window, at its last primary-branch scan.
     let loc = 0;
@@ -221,7 +203,7 @@ export function registerValueMapRoutes(app, d) {
     res.json({
       ...valueMapView(valueMap, { since: since ? new Date(now.getTime() - since * DAY).toISOString() : null, branches: req.query.branches === 'all' ? 'all' : 'primary', people, ai, now }),
       usage: usageOf(days, now.getTime()),
-      licenceSettings: { licensed: idx.licence.licensed, locPerDeveloper: idx.licence.locPerDeveloper },
+      licenceSettings: { licensed: idx.licence.licensed, locPerDeveloper: idx.licence.locPerDeveloper, bots: idx.licence.bots ?? [] },
     });
   });
 
@@ -236,11 +218,11 @@ export function registerValueMapRoutes(app, d) {
   /** What the licence allows: an Admin's figures (contributing developers, lines of code per developer). Audited. */
   app.put('/api/labs/value-map/licence', ...guard, requirePermission('integration.cxone'), asyncRoute(async (req, res) => {
     const before = { ...valueMap.index.licence };
-    valueMap.setLicence({ licensed: req.body?.licensed, locPerDeveloper: req.body?.locPerDeveloper ?? before.locPerDeveloper }, req.user?.email ?? '');
+    valueMap.setLicence({ licensed: req.body?.licensed, locPerDeveloper: req.body?.locPerDeveloper ?? before.locPerDeveloper, bots: req.body?.bots ?? before.bots ?? [] }, req.user?.email ?? '');
     valueMap.flush();
     const after = valueMap.index.licence;
-    audit.record({ type: 'settings', outcome: 'changed', reason: `Value Map: the licence counted as ${after.licensed} contributing developers, ${after.locPerDeveloper.toLocaleString('en')} lines of code each.`, actor: await adminActor(req), details: { valueMap: { licence: { before: { licensed: before.licensed, locPerDeveloper: before.locPerDeveloper }, after: { licensed: after.licensed, locPerDeveloper: after.locPerDeveloper } } } } });
-    res.json({ licensed: after.licensed, locPerDeveloper: after.locPerDeveloper });
+    audit.record({ type: 'settings', outcome: 'changed', reason: `Value Map: the licence counted as ${after.licensed} contributing developers, ${after.locPerDeveloper.toLocaleString('en')} lines of code each${after.bots.length ? `; also bots: ${after.bots.join(', ')}` : ''}.`, actor: await adminActor(req), details: { valueMap: { licence: { before: { licensed: before.licensed, locPerDeveloper: before.locPerDeveloper, bots: before.bots ?? [] }, after: { licensed: after.licensed, locPerDeveloper: after.locPerDeveloper, bots: after.bots } } } } });
+    res.json({ licensed: after.licensed, locPerDeveloper: after.locPerDeveloper, bots: after.bots });
   }));
 
   return { valueMapTick: tick };

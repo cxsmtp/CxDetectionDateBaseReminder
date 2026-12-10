@@ -17,7 +17,7 @@ Everything is read from the tenant's own Checkmarx One, and from the git hosts c
 | Each scan's results, oldest first | until all are read, then each new scan | `/api/results` |
 | The tenant's users | daily | Checkmarx One's IAM, as Govern reads them |
 | Lines of code of each project's last scan on its primary branch | every 6 hours | `/api/sast-metadata` |
-| Who committed to the repositories scanned | every 12 hours | GitHub, GitLab, Azure DevOps and Bitbucket, through Settings → Git |
+| Who committed to the repositories scanned (their default branch) | every 12 hours | GitHub, GitLab, Azure DevOps and Bitbucket, through Settings → Git, read the way cloc-fusion reads them |
 
 **Order of reading.** Every project's **primary branch** is read first: Checkmarx One's main branch, else `main` or `master`, else the branch with the most scans. The other branches come after. The line under the title says how far the reading has got. Each scan is read once; after that, only new scans.
 
@@ -100,10 +100,25 @@ People come from the tenant's Checkmarx One users and from scan initiators. One 
 
 **Contributing developers** are the unique people who committed to the repositories the tenant scans in the last **90 days**. The window can be widened to 180 days or 12 months.
 
-- **Where they are read.** From each repository's git host, on the branches scanned in the window, through the connections under Settings → Git (GitHub, GitLab, Azure DevOps, Bitbucket).
-- **One each.** One person is one email address (any case, without a "+tag"). GitHub's private addresses (`…@users.noreply.github.com`) count by the login inside them.
-- **Bots apart.** Bots are counted apart and are not developers.
-- **Unreadable repositories.** Repositories on a host that is not connected are counted as not read.
+**How they are read.** The way cloc-fusion reads them, with the same engine the calculator's Count from git uses (`src/cloc-fusion/`), through the git connections under Settings → Git (GitHub and GitHub Enterprise, GitLab and self-managed GitLab, Azure DevOps Services and Server, Bitbucket Cloud and Data Center). For each repository scanned in the last 12 months:
+
+- **Finding it.** It is found in its organisation's list on its host, which gives its default branch, as the host says. The organisation is a GitHub organisation, a GitLab group (subgroups included), an Azure DevOps organisation or collection, a Bitbucket workspace or a Bitbucket Data Center project. Each organisation is listed once.
+- **Any address form.** The repository is found from any form its address takes: https or SSH (`git@…`, `ssh.dev.azure.com`), `.visualstudio.com`, GitLab pages (`/-/tree/…`), a GitLab served under a path, Bitbucket's `scm/` and `projects/…/repos/…` pages, and names with spaces.
+- **Which commits.**
+  - Only the commits of its **default branch** in the window are read.
+  - The **committer's date** decides the window, so a rebased or cherry-picked commit with an old author date still counts.
+  - **Merge commits are left out**: someone who only merges is not a contributing developer.
+- **Reading every page.** Every page is read as the host gives it. Rate limits and server errors are retried, and an empty repository is read as having no commits.
+- **Not found.** A repository on a host with no connection, or not in its organisation's list, is counted as not found.
+
+**One each, bots apart.**
+
+- **One person.** One person is one email address, in any case and without a "+tag". GitHub's private addresses (`…@users.noreply.github.com`) count by the login inside them. A login and an email with the same name part are one person when only one email has that name part.
+- **Bots** are counted apart and are not developers:
+  - the ones cloc-fusion knows: `[bot]` accounts, Dependabot, Renovate, GitHub Actions, Snyk, Greenkeeper, Azure Pipelines, GitLab's bot, semantic-release, Mergify, Codecov, Jenkins, WhiteSource and Mend;
+  - names that are plainly a bot or a pipeline;
+  - the Admin's own patterns (**Also bots**, for example `svc-*` or `*jenkins*`).
+- **Domains never count.** An address is judged by its name part only, so a word in a domain (`jane@build.acme.com`) never makes a person a bot.
 
 **The code fence.** One contributing developer covers up to **15 million lines of code**. An Admin can change that figure. Code beyond that counts more contributing developers. Usage is given both ways:
 

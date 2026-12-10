@@ -134,7 +134,7 @@ function renderLicence(v) {
   const people = s.people.map((p) => `<tr>${td(escapeHtml(p.name))}${td(escapeHtml(p.emails.join(', ') || p.logins.join(', ')))}${td(n0(p.repos), true)}${td(n0(p.commits), true)}${td(day(p.lastCommitAt), true)}</tr>`);
   const bots = s.botList.map((p) => `<tr>${td(escapeHtml(p.name))}${td(escapeHtml(p.emails.join(', ') || p.logins.join(', ')))}${td(n0(p.repos), true)}${td(n0(p.commits), true)}${td(day(p.lastCommitAt), true)}</tr>`);
   const head = [{ label: 'Developer' }, { label: 'Emails or logins' }, { label: 'Repositories', num: true }, { label: 'Commits', num: true }, { label: 'Last commit', num: true }];
-  $('vm-licence').innerHTML = `<div class="vm-tools"><label>Window <select id="vm-window">${s.windows.map((w) => `<option value="${w}"${w === s.days ? ' selected' : ''}>${w === 365 ? 'last 12 months' : `last ${w} days`}</option>`).join('')}</select></label><span class="hint">Contributing developers: the unique people who committed to the repositories scanned, read from the git hosts under Settings${s.readAt ? ` (read ${escapeHtml(new Date(s.readAt).toLocaleString())}; ${n0(s.repos)} repositories, ${n0(s.unread)} branches not on a connected host)` : ' (read once the history has been read)'}.</span>${exportButton('licence')}</div>
+  $('vm-licence').innerHTML = `<div class="vm-tools"><label>Window <select id="vm-window">${s.windows.map((w) => `<option value="${w}"${w === s.days ? ' selected' : ''}>${w === 365 ? 'last 12 months' : `last ${w} days`}</option>`).join('')}</select></label><span class="hint">Contributing developers: the unique people who committed to the default branch of the repositories scanned (merges left out), read the way cloc-fusion reads them, through the git connections under Settings${s.readAt ? ` (read ${escapeHtml(new Date(s.readAt).toLocaleString())}; ${n0(s.repos)} repositories, ${n0(s.unread)} not found through a connection)` : ' (read once the history has been read)'}.</span>${exportButton('licence')}</div>
   <div class="vm-licence">
     ${fig('By developers', u.known ? n0(u.developers) : '—', u.licensed ? `${pct(u.byDevPct)} of the licence` : '')}
     ${fig('By lines of code', n0(u.byLoc), `${n0(u.loc)} lines in ${n0(s.locProjects)} projects ÷ ${n0(u.locPerDeveloper)}`)}
@@ -142,7 +142,7 @@ function renderLicence(v) {
     ${fig('Licensed', u.licensed ? n0(u.licensed) : '—', 'contributing developers')}
     ${fig('Usage', `${pct(u.pct)} ${state}`, 'over 105% high · 95–105% equal · under 95% low', u.state === 'high' ? 'bad' : u.state === 'low' ? 'warn' : u.state === 'equal' ? 'ok' : '')}
   </div>
-  ${admin ? `<form class="vm-licence-form" id="vm-licence-form"><label>Licensed contributing developers <input type="number" min="0" step="1" id="vm-licensed" value="${escapeHtml(v.licenceSettings.licensed || '')}"></label><label>Lines of code per developer <input type="number" min="1" step="1000000" id="vm-locper" value="${escapeHtml(v.licenceSettings.locPerDeveloper)}"></label><button type="submit" class="sm primary">Save</button><span class="hint">From the tenant's Checkmarx licence. Saved in this tenant; in the audit log.</span></form>` : ''}
+  ${admin ? `<form class="vm-licence-form" id="vm-licence-form"><label>Licensed contributing developers <input type="number" min="0" step="1" id="vm-licensed" value="${escapeHtml(v.licenceSettings.licensed || '')}"></label><label>Lines of code per developer <input type="number" min="1" step="1000000" id="vm-locper" value="${escapeHtml(v.licenceSettings.locPerDeveloper)}"></label><label>Also bots <input type="text" id="vm-bots" maxlength="400" placeholder="svc-*, *jenkins*" value="${escapeHtml((v.licenceSettings.bots ?? []).join(', '))}"></label><button type="submit" class="sm primary">Save</button><span class="hint">From the tenant's Checkmarx licence. Saved in this tenant; in the audit log.</span></form>` : ''}
   ${s.errors?.length ? `<p class="hint">Not read: ${s.errors.map(escapeHtml).join(' ')}</p>` : ''}
   ${tableHtml(head, people, { empty: 'No commit authors read yet.' })}<h4 class="vm-h4">Bots (${n0(s.bots)}), not counted</h4>${tableHtml(head, bots, { empty: 'None.' })}`;
 }
@@ -216,7 +216,7 @@ export function wireValueMap() {
     if (event.target.id !== 'vm-licence-form') return;
     event.preventDefault();
     try {
-      await api('/api/labs/value-map/licence', { method: 'PUT', body: JSON.stringify({ licensed: Number($('vm-licensed').value) || 0, locPerDeveloper: Number($('vm-locper').value) || 15_000_000 }) });
+      await api('/api/labs/value-map/licence', { method: 'PUT', body: JSON.stringify({ licensed: Number($('vm-licensed').value) || 0, locPerDeveloper: Number($('vm-locper').value) || 15_000_000, bots: $('vm-bots').value }) });
       toast('Licence saved.', 'ok');
       loadValueMap();
     } catch (error) {
