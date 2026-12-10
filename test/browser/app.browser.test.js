@@ -377,7 +377,7 @@ test('the menu: an Admin sees four groups, each with its pages', async () => {
     '[Act]', 'Workbench', 'Automation', 'Dashboard',
     '[Credits]', 'Credit Control', 'Fusion credits', 'Impact', 'Audit',
     '[Set up]', 'People & roles', 'Settings', 'Logs',
-    '[Labs]', 'Code authors', 'Fusion results',
+    '[Labs]', 'Code authors', 'Value Map', 'Fusion results',
   ]);
   // (No Cx Credits Calculator: it is in the menu only once an Admin has given its address and turned it on.)
   assert.equal(await admin.locator('#nav').evaluate((nav) => nav.classList.contains('nav-flat')), false);
@@ -403,7 +403,7 @@ test('the menu: an Admin sees four groups, each with its pages', async () => {
   await admin.locator('#nav-fold-all').click();
   assert.deepEqual(await menuSeen(admin), ['[Act]', '[Credits]', 'Audit', '[Set up]', '[Labs]']);
   await admin.locator('#nav-fold-all').click();
-  assert.equal((await menuSeen(admin)).length, 16);
+  assert.equal((await menuSeen(admin)).length, 17);
 
   // A pinned page sits at the top, and Focus shows only the pinned pages and the one that is open.
   await admin.locator('#nav > a[data-route="impact"]').hover();
@@ -417,7 +417,7 @@ test('the menu: an Admin sees four groups, each with its pages', async () => {
   await admin.locator('#nav > a[data-route="impact"]').hover();
   await admin.locator('#nav > .nav-pin[data-route="impact"]').click();
   assert.equal(await admin.locator('#nav-pinned a.tab').count(), 0);
-  assert.equal((await menuSeen(admin)).length, 16);
+  assert.equal((await menuSeen(admin)).length, 17);
   nothingWentWrong();
 });
 
@@ -453,7 +453,7 @@ test('the Cx Credits Calculator is off until an Admin gives its address; then th
   await admin.locator('#calc-address-save').click();
   await admin.locator('#calc-address-status').filter({ hasText: 'is off: the menu does not show it' }).waitFor();
   assert.equal(await item.isVisible(), false);
-  assert.equal((await menuSeen(admin)).length, 16);
+  assert.equal((await menuSeen(admin)).length, 17);
   nothingWentWrong();
 });
 
@@ -530,7 +530,7 @@ test('folded groups and pinned pages a browser kept from before the regrouping s
     '[Act]', 'Workbench', 'Automation', 'Dashboard',
     '[Credits]',
     '[Set up]', 'People & roles', 'Settings', 'Logs',
-    '[Labs]', 'Code authors', 'Fusion results',
+    '[Labs]', 'Code authors', 'Value Map', 'Fusion results',
   ], 'Prove folded is Credits folded; the Dashboard, alone under Follow up before, stays in view under Act');
   assert.deepEqual((await admin.locator('#nav-pinned a.tab').allTextContents()).map((t) => t.trim()), ['Dashboard', 'Impact']);
   // A pinned page opens its page.
@@ -543,7 +543,7 @@ test('folded groups and pinned pages a browser kept from before the regrouping s
   await admin.reload();
   await signedInAs(admin, ADMIN.name);
   await admin.locator('#nav > a[data-route="dashboard"]').waitFor({ state: 'visible' });
-  assert.equal((await menuSeen(admin)).length, 16);
+  assert.equal((await menuSeen(admin)).length, 17);
   nothingWentWrong();
 });
 
@@ -622,7 +622,7 @@ test('at a phone\'s width the Admin\'s menu keeps its four groups in the More sh
     '[Act]', 'Workbench, Automation, Dashboard',
     '[Credits]', 'Credit Control, Fusion credits, Impact, Audit',
     '[Set up]', 'People & roles, Settings, Logs',
-    '[Labs]', 'Code authors, Fusion results',
+    '[Labs]', 'Code authors, Value Map, Fusion results',
   ]);
   // A page chosen in the sheet opens, and the sheet closes.
   await sheet.locator('a.tab[data-route="audit"]').click();
@@ -687,7 +687,7 @@ test('a feature made final leaves Labs for its group: FAE Flush to the top of Ac
       '[Act]', 'Workbench', 'Automation', 'Dashboard',
       '[Credits]', 'Credit Control', 'Fusion credits', 'Impact', 'Audit',
       '[Set up]', 'People & roles', 'Settings', 'Logs',
-      '[Labs]', 'Code authors', 'Fusion results', 'FAE Flush', 'Govern',
+      '[Labs]', 'Code authors', 'Value Map', 'Fusion results', 'FAE Flush', 'Govern',
     ]);
 
     // Final: FAE Flush first under Act, Govern under Credits after Audit; no group of its own.
@@ -698,7 +698,7 @@ test('a feature made final leaves Labs for its group: FAE Flush to the top of Ac
       '[Act]', 'FAE Flush', 'Workbench', 'Automation', 'Dashboard',
       '[Credits]', 'Credit Control', 'Fusion credits', 'Impact', 'Audit', 'Govern',
       '[Set up]', 'People & roles', 'Settings', 'Logs',
-      '[Labs]', 'Code authors', 'Fusion results',
+      '[Labs]', 'Code authors', 'Value Map', 'Fusion results',
     ]);
     // Each took its pin along (the pin sits right after its page), and folds with its new group.
     for (const route of ['flush', 'govern']) assert.equal(await page.locator(`#nav > a.tab[data-route="${route}"] + .nav-pin[data-route="${route}"]`).count(), 1, `${route}: its pin follows it`);
@@ -722,7 +722,7 @@ test('a feature made final leaves Labs for its group: FAE Flush to the top of Ac
     await stage('faeFlush', 'beta');
     await stage('govern', 'beta');
     await reloaded();
-    assert.deepEqual((await menuSeen(page)).slice(13), ['[Labs]', 'Code authors', 'Fusion results', 'FAE Flush', 'Govern']);
+    assert.deepEqual((await menuSeen(page)).slice(13), ['[Labs]', 'Code authors', 'Value Map', 'Fusion results', 'FAE Flush', 'Govern']);
     assert.deepEqual(visit.problems(), []);
   } finally {
     await visit.close();
