@@ -54,18 +54,30 @@ test('deriveConnection rejects malformed and non-Checkmarx keys with actionable 
   assert.throws(() => deriveConnection(apiKey({ sub: 'nobody' })), /tenant issuer claim/);
 });
 
-test('overrides win over values derived from the key', () => {
+test('address overrides win over values derived from the key', () => {
   const connection = deriveConnection(euKey, {
     baseUrl: 'https://cx.internal.example.com/',
-    tenant: 'on-prem',
+    iamUrl: 'https://iam.internal.example.com',
   });
 
   assert.equal(connection.baseUrl, 'https://cx.internal.example.com');
-  assert.equal(connection.tenant, 'on-prem');
+  assert.equal(connection.iamUrl, 'https://iam.internal.example.com');
+  assert.equal(connection.tenant, 'acme-corp');
   assert.equal(
     connection.tokenUrl,
-    'https://eu.iam.checkmarx.net/auth/realms/on-prem/protocol/openid-connect/token',
+    'https://iam.internal.example.com/auth/realms/acme-corp/protocol/openid-connect/token',
   );
+});
+
+test('the tenant a key names wins over a typed tenant: a key works only where it was made', () => {
+  // A tenant left in the addresses (another key's, or a .env file's CX_TENANT) never sends this key elsewhere.
+  const connection = deriveConnection(euKey, { tenant: 'vfsglobal' });
+  assert.equal(connection.tenant, 'acme-corp');
+  assert.equal(connection.tokenUrl, 'https://eu.iam.checkmarx.net/auth/realms/acme-corp/protocol/openid-connect/token');
+  // A key that names no tenant uses the typed one.
+  const bare = apiKey({ exp: 1_900_000_000 });
+  const onPrem = deriveConnection(bare, { iamUrl: 'https://iam.internal.example.com', tenant: 'on-prem' });
+  assert.equal(onPrem.tenant, 'on-prem');
 });
 
 test('publicConnection never exposes the API key', () => {

@@ -336,7 +336,7 @@ const firstTenantReads = setAsideFirstTenantReads({
   tenancy,
   environment: config.overrides,
   readSettings: (file) => new SettingsStore({ file }).get(),
-  connectionOf: (key, overrides) => deriveConnection(key, overrides),
+  connectionOf: (key, overrides, options) => deriveConnection(key, overrides, options),
   first: (() => {
     // The first tenant's Checkmarx One: where its stored key goes, else CX_API_KEY.
     try {

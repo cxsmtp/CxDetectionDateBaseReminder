@@ -172,8 +172,10 @@ export function scrubText(text) {
  *
  * @param {string} apiKey
  * @param {{baseUrl?: string, iamUrl?: string, tenant?: string}} [overrides]
+ * @param {{ typedTenantWins?: boolean }} [options]  typedTenantWins: as until MZ-01.01.23, a typed tenant over the key's
+ *   own (only to work out where a tenant connected then: src/tenant-origin.js)
  */
-export function deriveConnection(apiKey, overrides = {}) {
+export function deriveConnection(apiKey, overrides = {}, { typedTenantWins = false } = {}) {
   const key = String(apiKey ?? '').trim();
   if (!key) throw new ConnectionError('Paste your Checkmarx One API key to connect.');
 
@@ -182,12 +184,15 @@ export function deriveConnection(apiKey, overrides = {}) {
   const match = issuer.match(/^(https?:\/\/[^/]+)\/auth\/realms\/([^/?#]+)/);
 
   const rawIam = trimSlash(overrides.iamUrl) || (match ? match[1] : '');
+  // The tenant a key names wins over a typed one: a key works only in the tenant (realm) that issued it, so a typed
+  // tenant is for a key that names none. A different typed tenant (left from another key, or a .env file's CX_TENANT)
+  // would only send this key to a tenant it is not for.
   let tenant = String(overrides.tenant ?? '').trim();
-  if (!tenant && match) {
+  if (match && !(typedTenantWins && tenant)) {
     try {
       tenant = decodeURIComponent(match[2]);
     } catch {
-      throw new ConnectionError('That API key carries a tenant name that cannot be read. Open "Advanced" and enter the tenant manually.');
+      if (!tenant) throw new ConnectionError('That API key carries a tenant name that cannot be read. Open "Advanced" and enter the tenant manually.');
     }
   }
   if (/[\u0000-\u001f\u007f]/.test(tenant) || tenant.length > 255) throw new ConnectionError('That tenant name is not valid.');

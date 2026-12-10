@@ -672,6 +672,12 @@ export async function loadIntegration() {
   $('integration-base').value = info.overrides?.baseUrl ?? '';
   $('integration-iam').value = info.overrides?.iamUrl ?? '';
   $('integration-tenant').value = info.overrides?.tenant ?? '';
+  // Addresses that are set (typed, or from a .env file) are always shown, advanced options or not: hidden, they would
+  // quietly decide where every key goes.
+  const addresses = $('integration-tenant').closest('details');
+  const set = Boolean(info.overrides?.baseUrl || info.overrides?.iamUrl || info.overrides?.tenant);
+  addresses.toggleAttribute('data-advanced', !set);
+  if (set) addresses.open = true;
   $('integration-remove').hidden = !info.keyStored;
   $('integration-key').placeholder = state.me?.via === 'cxone' ? 'Blank: use the key you signed in with' : 'Paste the API key for this server';
 }

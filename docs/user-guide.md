@@ -593,7 +593,7 @@ The server's own connection to Checkmarx One. It is used for:
 | Field | Meaning |
 | --- | --- |
 | API key | Create one in Checkmarx One under Identity and Access Management → API Keys. Its role must allow reading projects and results, and running AI Triage / AI Remediation if you use them. Leave blank to use the key you signed in with. |
-| Single-tenant / on-prem overrides | IAM URL, API URL and tenant. Only needed when they cannot be worked out from the key (single-tenant or on-prem). Pointing the IAM or API URL at another host clears the stored key: paste it again with the new address. |
+| Single-tenant / on-prem overrides | IAM URL, API URL and tenant. Only needed when they cannot be worked out from the key (single-tenant or on-prem). Pointing the IAM or API URL at another host clears the stored key: paste it again with the new address. The tenant a key names always wins over a typed one (from MZ-01.01.23). Addresses that are set are always shown here, advanced options or not. |
 | **Connect & store** | Checks the key (token exchange plus one project call) and stores it. A key that cannot work (its ID, cut short, in quotes, expired) is refused before it is tried. When it does not connect, **How to fix it** says why and what to do. |
 | **Remove stored key** | Removes the stored key. If the server was started with `CX_API_KEY`, it falls back to that key. |
 | **Trusted certificates** | Certificate authorities the server trusts for its own connections (Checkmarx One, email, git) besides the public ones. Each shows who added it, when, and its fingerprint, with **Remove**. **Upload a certificate…** adds a company root certificate (.pem, .crt or .cer). Changes apply at once, with no restart. |
