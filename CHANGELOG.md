@@ -8,6 +8,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 
 | Version | Requests/s, failed | Report opens p95 | Triage polls p95 | Tests | Dependencies | Checkmarx One |
 | --- | --- | --- | --- | --- | --- | --- |
+| MZ-01.01.24 | 456 and 476/s, 0 and 1 (main 459 and 469, 210 and 12; two pairs on a busy host) | 9.9 and 9.9 s (16.5 and 8.5 s) | 2.0 s and 901 ms (2.3 and 1.3 s) | 1,295 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.23 | 480 and 482/s, 0 (main 457 and 476, 83 and 0; two pairs) | 7.7 and 8.1 s (15.4 and 8.3 s) | 1.1 and 1.3 s (1.8 and 1.1 s) | 1,273 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.22 | 483 and 488/s, 7 and 0 (main 490 and 504, 0; two pairs) | 10.3 and 5.4 s (7.2 and 6.1 s) | 1.1 s and 545 ms (623 and 898 ms) | 1,267 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 and this release are not scanned yet. |
 | MZ-01.01.21 | 498/s, 0 (main 500, 0) | 4.7 s (5.3 s) | 275 ms (475 ms) | 1,265 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. This release's changes are not scanned yet. |
@@ -109,6 +110,15 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.25 | 501/s, 0 | 6.2 s | 689 ms | 331 | 0 | Scan 0d6b0f2e: SAST 4 / 19 / 38 / 77 + 5 API; fixed in MZ-01.00.26 |
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
+
+## MZ-01.01.24 — 2026-12-10 23:05 UTC · [#146](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/146)
+
+- **Impact counts AI used anywhere in the tenant.** Every AI Triage, Auto Triage and AI Remediation in the tenant's Checkmarx One counts, whoever ran it and from where, read every hour from its record of credits used and kept month by month past its 12 months; each figure shows how much went through MissionZero and how much elsewhere.
+- **Findings cleared or fixed with AI outside MissionZero count too.** A closed finding is looked up once in Checkmarx One's own AI Triage or AI Remediation record, and counts when AI showed it not exploitable or wrote the fix that made it go.
+- **Labs → Value Map.** What the tenant's Checkmarx One has been used for since its first scan, in one dashboard and tabs: findings reported, fixed in code, changed away (gone only because the code changed) and reoccurred, by project and branch; scans, integrations, people onboarded (one each) and bots.
+- **Contributing developers and licence usage.** The unique developers who committed to the scanned repositories' default branches in the last 90 days (up to 12 months), read the way cloc-fusion reads them for every git host, with merges and bots left out; usage by developers and by lines of code (one per 15 million lines), against the licensed number, as high, equal or low.
+- **The value report.** Value Map's slides in the Checkmarx summary template, downloaded as PowerPoint (each slide's points in its notes) or PDF.
+- **Status.** 1,295 tests pass (one is skipped when run as root and passes in CI), with 20 that drive the page in Chromium; `npm audit --omit=dev` finds nothing. Two benchmark pairs on a busy host: the branch lost 0 and 1 requests where main lost 210 and 12, at 456 and 476 requests a second against 459 and 469. No new Checkmarx One scan: the connector used for scans needs signing in again.
 
 ## MZ-01.01.23 — 2026-12-10 21:17 UTC · [#145](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/145)
 
