@@ -72,10 +72,13 @@ export function impactSummary(impact, { appName = 'CxMissionZero', periodLabel =
   const m = impact.money;
   const debt = impact.debt;
   const debtLine = debt.change === null ? 'No open findings at the start of the period.' : `${debt.change <= 0 ? 'Down' : 'Up'} ${Math.abs(debt.change)}% (from ${num(debt.start)} to ${num(debt.now)})${debt.zeroBy ? `; at this pace it reaches zero by ${esc(debt.zeroBy)}` : ''}.`;
+  // AI run anywhere counts (from MZ-01.01.24): the whole tenant, with MissionZero's share.
+  const shareOf = (part, unit = '') => (part && part.mz + part.elsewhere > 0 ? `; MissionZero ${num(part.mz)}${unit}, elsewhere in Checkmarx One ${num(part.elsewhere)}${unit}` : '');
+  const t = impact.tenant;
   const tiles = [
-    ['Hours saved', `${num(impact.hours.total)} h`, `${num(impact.hours.triage)} h triage, ${num(impact.hours.fix)} h fixing`],
+    ['Hours saved', `${num(impact.hours.total)} h`, `${num(impact.hours.triage)} h triage, ${num(impact.hours.fix)} h fixing${shareOf(impact.share?.hours, ' h')}`],
     [m.value !== null && m.cost !== null ? 'Saved, after credits' : 'Value of that time', m.value === null ? 'Set an hourly cost' : cash(m.net ?? m.value, m.currency), m.value === null ? 'Settings → AI & credit pool → Impact' : m.cost === null ? 'before the cost of credits' : `${cash(m.value, m.currency)} saved, ${cash(m.cost, m.currency)} in credits`],
-    ['Noise removed', num(impact.noiseRemoved), 'findings AI Triage showed not exploitable'],
+    ['Noise removed', num(impact.noiseRemoved), `findings AI Triage showed not exploitable${shareOf(impact.share?.noise)}`],
     ['Security debt', debt.change === null ? '—' : `${debt.change > 0 ? '+' : ''}${debt.change}%`, debt.zeroBy ? `zero by ${esc(debt.zeroBy)} at this pace` : 'open findings, weighted by severity'],
   ];
   const tileHtml = tiles
@@ -90,7 +93,10 @@ export function impactSummary(impact, { appName = 'CxMissionZero', periodLabel =
     .join('');
   const s = impact.settings;
   const how = [
-    `Hours saved: ${num(impact.credits.triage)} Checkmarx One results triaged by AI × ${s.triageMinutes} min, plus ${impact.aiFixed} AI fixes × ${s.fixMinutes} min. A fix counts only once Checkmarx One no longer reports the finding.`,
+    `Hours saved: ${num((impact.share?.triage?.mz ?? impact.credits.triage) + (impact.share?.triage?.elsewhere ?? 0))} Checkmarx One results triaged by AI × ${s.triageMinutes} min, plus ${impact.aiFixed} AI fixes × ${s.fixMinutes} min. A fix counts only once Checkmarx One no longer reports the finding.`,
+    t
+      ? `AI run anywhere counts: the tenant's Checkmarx One counted ${num(t.triage)} AI Triage, ${num(t.autoTriage)} Auto Triage and ${num(t.remediation)} AI Remediation actions and ${num(t.credits)} credits in this period, whoever ran them; ${num(impact.credits.mz ?? 0)} credits went through MissionZero.`
+      : 'AI run anywhere counts once the tenant\'s record of AI actions has been read from Checkmarx One; until then, what went through MissionZero, and findings Checkmarx One\'s own AI records show cleared or fixed with AI.',
     m.value === null ? 'Money: set an hourly cost and a price per credit to see it.' : `Money: hours × ${price(s.hourlyRate, m.currency)} an hour${m.cost === null ? '' : `, less ${num(impact.credits.total)} credits × ${price(s.creditPrice, m.currency)}`}.`,
     'Security debt: open Checkmarx One results weighted by severity (critical 10, high 5, medium 2, low 1); rows that share a result count once.',
     'Time to fix: days from first detection until Checkmarx One no longer reports it, AI-fixed against fixed by hand over the same period (median, with how many).',

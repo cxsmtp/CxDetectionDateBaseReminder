@@ -1,0 +1,760 @@
+/**
+ * Labs → Value Map (from MZ-01.01.24): what the tenant's Checkmarx One has been used for since its first scan, and the
+ * value it brought. Read from the tenant itself: every project, every scan on every branch, and every scan's results,
+ * oldest first, so each result can be followed from scan to scan:
+ *
+ * - **reported**: a result seen for the first time (one issue counts once in a project, whatever branches report it);
+ * - **fixed in code**: no longer reported by the next scan of the same branch that ran its engine, with nothing like
+ *   it (the same rule in the same file, the same vulnerability in the same package) reported in its place;
+ * - **changed away**: no longer reported, but something like it is newly reported in that scan: the code moved or
+ *   changed, so Checkmarx One could not match the two, and the "fix" is the same issue under a new identity;
+ * - **reoccurred**: reported again after it was fixed in code on that branch.
+ *
+ * And around it: scans by month, status, engine and integration (where scans came from), branches, active and dormant
+ * projects, people onboarded (one person however many usernames and addresses they have) and the bots and service
+ * accounts that scan.
+ *
+ * The history is read in the background (src/routes/value-map.js): every project's primary branch first, then its
+ * other branches, a few scans at a time, after anything people are waiting for. Each scan is read once; then only new
+ * scans. Kept in value-map/ in the tenant's folder: index.json (what the page shows) and one file per project (its
+ * scans, and the results of each branch's last scan walked, as short hashes).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+
+import { readState, writeState } from './state-file.js';
+
+const DAY = 86_400_000;
+const SAFE = (k) => typeof k === 'string' && k !== '' && !['__proto__', 'constructor', 'prototype'].includes(k);
+const text = (v, max = 300) => (v === null || v === undefined ? '' : String(v).trim().slice(0, max));
+const hash = (s) => createHash('sha1').update(s).digest('base64url').slice(0, 12);
+const monthOf = (iso) => String(iso ?? '').slice(0, 7);
+const SEV = { CRITICAL: 'c', HIGH: 'h', MEDIUM: 'm', LOW: 'l', INFO: 'i' };
+export const SEVERITY_OF = { c: 'CRITICAL', h: 'HIGH', m: 'MEDIUM', l: 'LOW', i: 'INFO' };
+
+// ---------------------------------------------------------------------------
+// Results: who a result is, and what it is like
+// ---------------------------------------------------------------------------
+
+/** The engine a result row comes from, as a scan names its engines. */
+export function engineOfRow(row) {
+  const t = text(row?.type, 60).toLowerCase();
+  if (t === 'sast') return 'sast';
+  if (t === 'sca' || t === 'sca-container' || t === 'sca-packages') return 'sca';
+  if (t === 'kics' || t === 'iac') return 'kics';
+  if (t.startsWith('container')) return 'containers';
+  if (t.includes('secret')) return 'microengines';
+  if (t.includes('scorecard')) return 'microengines';
+  if (t.includes('api')) return 'apisec';
+  return t || 'other';
+}
+
+const packageName = (id) => text(id, 300).replace(/[-@:/ ]v?\d[\w.+-]*$/, '');
+const sinkFile = (row) => {
+  const nodes = Array.isArray(row?.data?.nodes) ? row.data.nodes : [];
+  return text(nodes.at(-1)?.fileName ?? row?.data?.filename ?? row?.data?.fileName ?? row?.data?.file, 300);
+};
+
+/** Who a result is: its engine and similarity id (with its package, for SCA): Checkmarx One's own identity for it. */
+export function resultKey(row) {
+  const engine = engineOfRow(row);
+  const similarity = text(row?.similarityId ?? row?.similarityID, 200);
+  if (!similarity) return '';
+  const pkg = engine === 'sca' ? `|${text(row?.data?.packageIdentifier, 200)}` : '';
+  return hash(`${engine}|${similarity}${pkg}`);
+}
+
+/**
+ * What a result is like, for telling a fix from a change: the same rule in the same file (SAST: its sink's file;
+ * KICS and the rest: the file it names), or the same vulnerability in the same package whatever its version (SCA).
+ */
+export function resultShape(row) {
+  const engine = engineOfRow(row);
+  const d = row?.data ?? {};
+  if (engine === 'sca') return hash(`sca|${text(row?.vulnerabilityDetails?.cveName ?? row?.id ?? d.cveName, 120)}|${packageName(d.packageIdentifier ?? d.packageName)}`);
+  if (engine === 'containers') return hash(`containers|${text(row?.vulnerabilityDetails?.cveName ?? row?.id, 120)}|${packageName(d.packageName ?? d.packageIdentifier)}|${text(d.imageName, 200)}`);
+  return hash(`${engine}|${text(d.queryName ?? d.queryId ?? d.ruleName ?? d.ruleID ?? row?.id, 200)}|${sinkFile(row)}`);
+}
+
+/**
+ * One scan's results, short: Map(key → { s: shape, e: engine, v: severity letter }). Rows that share one key (SAST
+ * rows of one similarity group) are one result.
+ */
+export function resultsOfScan(rows) {
+  const out = new Map();
+  for (const row of rows ?? []) {
+    const key = resultKey(row);
+    if (!key || out.has(key)) continue;
+    out.set(key, { s: resultShape(row), e: engineOfRow(row), v: SEV[text(row?.severity, 20).toUpperCase()] ?? 'i' });
+  }
+  return out;
+}
+
+/**
+ * What changed from one scan of a branch to the next. `prev` and `cur`: Map(key → {s, e, v, d?}); `engines`: the
+ * engines the newer scan ran (a result of an engine it did not run is carried over, never "fixed"); `everFixed`: the
+ * keys fixed in code on this branch before. Returns the keys of each kind, and `next`: the branch's results now.
+ */
+export function compareScans(prev, cur, { engines = null, everFixed = new Set(), at = '' } = {}) {
+  const ran = (engine) => !engines?.length || engines.includes(engine) || [...cur.values()].some((r) => r.e === engine);
+  const next = new Map();
+  for (const [key, r] of cur) next.set(key, { ...r, d: prev.get(key)?.d ?? at });
+  const gone = [];
+  for (const [key, r] of prev) {
+    if (cur.has(key)) continue;
+    if (!ran(r.e)) {
+      next.set(key, r); // its engine did not run this time: still there, as far as anyone knows
+      continue;
+    }
+    gone.push([key, r]);
+  }
+  const added = [...cur.keys()].filter((key) => !prev.has(key));
+  const reoccurred = added.filter((key) => everFixed.has(key));
+  // What is newly reported and like something gone: the same issue under a new identity.
+  const likeNew = new Map();
+  for (const key of added) {
+    if (everFixed.has(key)) continue;
+    const s = cur.get(key).s;
+    if (!likeNew.has(s)) likeNew.set(s, []);
+    likeNew.get(s).push(key);
+  }
+  const fixed = [];
+  const changedAway = [];
+  const replacements = new Set();
+  for (const [key, r] of gone) {
+    const twin = likeNew.get(r.s)?.shift();
+    if (twin) {
+      changedAway.push(key);
+      replacements.add(twin);
+      // The new identity keeps the age of the old one.
+      next.get(twin).d = r.d ?? next.get(twin).d;
+    } else {
+      fixed.push(key);
+    }
+  }
+  const reported = added.filter((key) => !everFixed.has(key) && !replacements.has(key));
+  return { reported, fixed, changedAway, reoccurred, next, gone: new Map(gone) };
+}
+
+// ---------------------------------------------------------------------------
+// People, bots and service accounts
+// ---------------------------------------------------------------------------
+
+const BOT_WORDS = /(\[bot\]|(^|[^a-z0-9])(bot|bots|robot|ci|cd|svc|build|builder|deploy|deployer|pipeline|pipelines|automation|automated|integration|scanner|system|service)([^a-z0-9]|$)|dependabot|renovate|github-actions|gitlab-ci|jenkins|azure-?pipelines|azure-?devops|teamcity|bamboo|circleci|travis|buildkite|codefresh|tekton|argocd|harness|octopus|spinnaker|service-?account|serviceaccount|no-?reply|donotreply|api-?(key|client|user|token)|checkmarx|cxone|ast-cli|cx-?flow)/i;
+
+/**
+ * Is this identity a bot, a pipeline or a service account rather than a person? From its username, email and
+ * display name: [bot] suffixes, CI and build systems, service accounts (Checkmarx One's own "service-account-…" for an
+ * API key's client), no-reply addresses, and names that are only an id (a client id or a UUID).
+ */
+export function isBot({ username = '', email = '', name = '' } = {}) {
+  // An address by its name part only: a word in a domain (ci@… is a bot; jane@build.acme.com is not).
+  const local = (v) => (v.includes('@') ? v.slice(0, v.lastIndexOf('@')).replace(/\+.*$/, '') : v);
+  const all = [username, email, name].map((v) => local(text(v, 300))).filter(Boolean);
+  if (!all.length) return false;
+  if (all.some((v) => BOT_WORDS.test(v))) return true;
+  const u = text(username, 300);
+  // Only an id: a UUID or a long hex or digit string, with no email and no name.
+  return !email && !name && /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{20,}|\d{6,})$/i.test(u);
+}
+
+/** An email address, as one person: lower case, without a "+tag" ("john+ci@acme.com" is john@acme.com). */
+export function normalEmail(email) {
+  const e = text(email, 300).toLowerCase();
+  const at = e.lastIndexOf('@');
+  if (at < 1 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return '';
+  return `${e.slice(0, at).replace(/\+.*$/, '')}${e.slice(at)}`;
+}
+
+/**
+ * People, one each: Checkmarx One users, scan initiators and the addresses CxMissionZero learned for usernames,
+ * merged when they share an email (any case, without "+tags"), or a username is an email's name part or names an
+ * address known for it. Bots and service accounts are kept apart.
+ *
+ * @param {object} o
+ * @param {Array<{username, email, firstName, lastName, createdAt?}>} o.users  the tenant's Checkmarx One users
+ * @param {Object<string, {first, last, scans, origins}>} o.initiators  scan initiators as scans name them
+ * @param {(username: string) => string} [o.addressOf]  the email learned for a username (Settings → initiators)
+ * @returns {{ people: Array, bots: Array }}
+ */
+export function mergePeople({ users = [], initiators = {}, addressOf = () => '' }) {
+  const parent = new Map();
+  const find = (x) => {
+    while (parent.get(x) !== x) {
+      parent.set(x, parent.get(parent.get(x)));
+      x = parent.get(x);
+    }
+    return x;
+  };
+  const node = (x) => {
+    if (!parent.has(x)) parent.set(x, x);
+    return x;
+  };
+  const join = (a, b) => {
+    const ra = find(node(a));
+    const rb = find(node(b));
+    if (ra !== rb) parent.set(rb, ra);
+  };
+  const facts = new Map(); // node → { names, emails, usernames, sources, first, last, scans, origins }
+  const fact = (id) => {
+    node(id);
+    if (!facts.has(id)) facts.set(id, { names: new Set(), emails: new Set(), usernames: new Set(), sources: new Set(), first: null, last: null, scans: 0, origins: {} });
+    return facts.get(id);
+  };
+  const earlier = (a, b) => (!a ? b : !b ? a : a < b ? a : b);
+  const later = (a, b) => (!a ? b : !b ? a : a > b ? a : b);
+  const localParts = new Map(); // email name part → email node
+
+  const addIdentity = ({ username = '', email = '', name = '', source, first = null, last = null, scans = 0, origins = {} }) => {
+    const mail = normalEmail(email) || normalEmail(username);
+    const user = mail && normalEmail(username) ? '' : text(username, 200).toLowerCase();
+    const id = mail ? `e:${mail}` : user ? `u:${user}` : '';
+    if (!id) return;
+    const f = fact(id);
+    if (mail) {
+      f.emails.add(mail);
+      localParts.set(mail.split('@')[0], id);
+    }
+    if (user) f.usernames.add(user);
+    if (name) f.names.add(text(name, 200));
+    f.sources.add(source);
+    f.first = earlier(f.first, first);
+    f.last = later(f.last, last);
+    f.scans += scans;
+    for (const [o, n] of Object.entries(origins ?? {})) if (SAFE(o)) f.origins[o] = (f.origins[o] ?? 0) + n;
+    if (mail && user) join(`e:${mail}`, fact(`u:${user}`) && `u:${user}`);
+  };
+
+  for (const u of users) {
+    const name = [u.firstName, u.lastName].filter(Boolean).join(' ');
+    addIdentity({ username: u.username, email: u.email, name, source: 'Checkmarx One user', first: u.createdAt ?? null });
+    if (u.username && u.email) {
+      const mail = normalEmail(u.email);
+      const user = text(u.username, 200).toLowerCase();
+      if (mail && user && !normalEmail(user)) join(`e:${mail}`, (fact(`u:${user}`), `u:${user}`));
+    }
+  }
+  for (const [raw, i] of Object.entries(initiators)) {
+    if (!SAFE(raw)) continue;
+    const known = normalEmail(addressOf(raw));
+    addIdentity({ username: raw, email: known, source: 'Scan initiator', first: i.first, last: i.last, scans: i.scans ?? 0, origins: i.origins });
+  }
+  // A username that is an email's name part is that person (jdoe and jdoe@acme.com).
+  for (const id of [...parent.keys()]) {
+    if (!id.startsWith('u:')) continue;
+    const mailNode = localParts.get(id.slice(2));
+    if (mailNode) join(mailNode, id);
+  }
+
+  const groups = new Map();
+  for (const id of parent.keys()) {
+    const root = find(id);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(id);
+  }
+  const people = [];
+  const bots = [];
+  for (const ids of groups.values()) {
+    const p = { names: new Set(), emails: new Set(), usernames: new Set(), sources: new Set(), first: null, last: null, scans: 0, origins: {} };
+    for (const id of ids) {
+      const f = facts.get(id);
+      if (!f) continue;
+      for (const k of ['names', 'emails', 'usernames', 'sources']) for (const v of f[k]) p[k].add(v);
+      p.first = earlier(p.first, f.first);
+      p.last = later(p.last, f.last);
+      p.scans += f.scans;
+      for (const [o, n] of Object.entries(f.origins)) p.origins[o] = (p.origins[o] ?? 0) + n;
+    }
+    const out = {
+      name: [...p.names][0] ?? [...p.usernames][0] ?? [...p.emails][0] ?? '',
+      emails: [...p.emails].sort(),
+      usernames: [...p.usernames].sort(),
+      sources: [...p.sources].sort(),
+      first: p.first,
+      last: p.last,
+      scans: p.scans,
+      origins: p.origins,
+    };
+    const bot = [...p.usernames, ...p.emails, ...p.names].some((v) => isBot({ username: v })) || isBot({ username: out.usernames[0], email: out.emails[0], name: out.name });
+    (bot ? bots : people).push(out);
+  }
+  const order = (a, b) => (a.first ?? '9') < (b.first ?? '9') ? -1 : (a.first ?? '9') > (b.first ?? '9') ? 1 : a.name.localeCompare(b.name);
+  return { people: people.sort(order), bots: bots.sort((a, b) => b.scans - a.scans || a.name.localeCompare(b.name)) };
+}
+
+/** Where a scan came from, as a short name: Checkmarx One's sourceOrigin, else its user agent, else how it was sent. */
+export function originOfScan(scan) {
+  const o = text(scan?.sourceOrigin, 80);
+  if (o) return o;
+  const ua = text(scan?.userAgent, 200).toLowerCase();
+  const known = [['jenkins', 'Jenkins'], ['github', 'GitHub'], ['gitlab', 'GitLab'], ['azure', 'Azure DevOps'], ['bitbucket', 'Bitbucket'], ['teamcity', 'TeamCity'], ['bamboo', 'Bamboo'], ['circleci', 'CircleCI'], ['ast-cli', 'CLI'], ['cli', 'CLI'], ['vscode', 'IDE'], ['jetbrains', 'IDE'], ['intellij', 'IDE'], ['eclipse', 'IDE'], ['visual studio', 'IDE'], ['mozilla', 'Webapp']];
+  for (const [needle, name] of known) if (ua.includes(needle)) return name;
+  const type = text(scan?.sourceType ?? scan?.metadata?.type, 40);
+  return type ? `${type[0].toUpperCase()}${type.slice(1)}` : 'Unknown';
+}
+
+const engineList = (scan) => (Array.isArray(scan?.engines) ? scan.engines.map((e) => text(e, 40).toLowerCase()).filter(Boolean) : []);
+const statusOf = (scan) => {
+  const s = text(scan?.status, 30).toLowerCase();
+  return s === 'completed' ? 'Completed' : s === 'partial' ? 'Partial' : s === 'failed' ? 'Failed' : s === 'canceled' || s === 'cancelled' ? 'Canceled' : s ? 'Other' : 'Other';
+};
+
+// ---------------------------------------------------------------------------
+// The store: the tenant's history, as far as it has been read
+// ---------------------------------------------------------------------------
+
+const emptyCounts = () => ({ reported: 0, fixed: 0, changedAway: 0, reoccurred: 0, fixDays: 0, fixCount: 0 });
+const addCounts = (into, kind, n = 1) => {
+  into[kind] = (into[kind] ?? 0) + n;
+};
+
+export class ValueMapStore {
+  #dir;
+  #index;
+  #projects = new Map(); // id → loaded project file
+  #dirtyIndex = false;
+  #dirtyProjects = new Set();
+
+  constructor({ dir = null } = {}) {
+    this.#dir = dir;
+    const raw = dir ? readState(path.join(dir, 'index.json'), { fallback: {}, holds: "Value Map's reading of the tenant's history (Labs)" }) : {};
+    this.#index = {
+      startedAt: raw.startedAt ?? null,
+      projectsReadAt: raw.projectsReadAt ?? null,
+      usersReadAt: raw.usersReadAt ?? null,
+      users: Array.isArray(raw.users) ? raw.users : [],
+      projects: raw.projects && typeof raw.projects === 'object' ? raw.projects : {},
+      initiators: raw.initiators && typeof raw.initiators === 'object' ? raw.initiators : {},
+      error: raw.error ?? '',
+      lastWalkAt: raw.lastWalkAt ?? null,
+      // Lines of code of each project's last primary-branch scan: { [projectId]: { scanId, loc, at } }.
+      loc: raw.loc && typeof raw.loc === 'object' ? raw.loc : {},
+      locReadAt: raw.locReadAt ?? null,
+      // Commit authors of the repositories scanned (src/contributors.js): one per author and repository.
+      contributors: raw.contributors && typeof raw.contributors === 'object' ? raw.contributors : null,
+      // What the licence allows (an Admin's figures): contributing developers, lines of code per developer.
+      licence: raw.licence && typeof raw.licence === 'object' ? raw.licence : { licensed: 0, locPerDeveloper: 15_000_000, by: '', at: null },
+    };
+  }
+
+  /** Lines of code read for projects' last primary-branch scans. */
+  setLoc(entries, now = new Date()) {
+    for (const [projectId, v] of Object.entries(entries)) if (SAFE(projectId)) this.#index.loc[projectId] = v;
+    this.#index.locReadAt = now.toISOString();
+    this.#dirtyIndex = true;
+  }
+
+  /** Commit authors read from the git hosts: [{ email, name, login, at, repo, commits }], and what could not be read. */
+  setContributors({ authors, repos, unread, errors }, now = new Date()) {
+    this.#index.contributors = { readAt: now.toISOString(), authors, repos, unread, errors: errors.slice(0, 20) };
+    this.#dirtyIndex = true;
+  }
+
+  setLicence({ licensed, locPerDeveloper, bots = [] }, by = '', now = new Date()) {
+    // More bots, by name patterns ("svc-*", "*jenkins*"): an Admin's, as cloc-fusion's configuration has them.
+    const patterns = (Array.isArray(bots) ? bots : String(bots ?? '').split(/[\n,]+/)).map((b) => text(b, 80)).filter((b) => b && /^[\w.@+*?[\]-]+$/.test(b)).slice(0, 50);
+    this.#index.licence = { licensed: Math.max(0, Math.round(Number(licensed) || 0)), locPerDeveloper: Math.max(1, Math.round(Number(locPerDeveloper) || 15_000_000)), bots: [...new Set(patterns)], by, at: now.toISOString() };
+    this.#dirtyIndex = true;
+  }
+
+  get started() {
+    return Boolean(this.#index.startedAt);
+  }
+
+  /** Start reading the tenant's history (the first time someone opens Value Map). */
+  start(now = new Date()) {
+    if (this.#index.startedAt) return;
+    this.#index.startedAt = now.toISOString();
+    this.#dirtyIndex = true;
+    this.flush();
+  }
+
+  get index() {
+    return this.#index;
+  }
+
+  setError(message) {
+    if (this.#index.error === message) return;
+    this.#index.error = message;
+    this.#dirtyIndex = true;
+  }
+
+  /** The tenant's projects, as Checkmarx One lists them now (removed ones are kept, marked). */
+  setProjects(list, now = new Date()) {
+    const seen = new Set();
+    for (const p of list) {
+      if (!SAFE(p.id)) continue;
+      seen.add(p.id);
+      const known = (this.#index.projects[p.id] ??= { branches: {}, scansReadAt: null, scansReadTo: null, scanCount: 0, months: {}, totals: emptyCounts() });
+      Object.assign(known, { name: text(p.name, 300) || p.id, createdAt: p.createdAt ?? known.createdAt ?? null, repoUrl: text(p.repoUrl, 500), mainBranch: text(p.mainBranch, 200), removed: false });
+    }
+    for (const [id, p] of Object.entries(this.#index.projects)) if (!seen.has(id)) p.removed = true;
+    this.#index.projectsReadAt = now.toISOString();
+    this.#dirtyIndex = true;
+  }
+
+  setUsers(users, now = new Date()) {
+    this.#index.users = users.map((u) => ({ username: text(u.username, 200), email: text(u.email, 300), firstName: text(u.firstName, 120), lastName: text(u.lastName, 120), createdAt: u.createdAt ?? null }));
+    this.#index.usersReadAt = now.toISOString();
+    this.#dirtyIndex = true;
+  }
+
+  #file(id) {
+    return path.join(this.#dir, 'projects', `${hash(id)}.json`);
+  }
+
+  /** A project's own file: its scans, and each branch's results as of the last scan walked. */
+  project(id) {
+    let p = this.#projects.get(id);
+    if (!p) {
+      const raw = this.#dir ? readState(this.#file(id), { fallback: {} }) : {};
+      p = {
+        scans: Array.isArray(raw.scans) ? raw.scans : [],
+        branches: raw.branches && typeof raw.branches === 'object' ? raw.branches : {},
+        seen: new Set(raw.seen ?? []),
+        fixed: new Set(raw.fixed ?? []),
+      };
+      this.#projects.set(id, p);
+    }
+    return p;
+  }
+
+  /** New scans of a project (any status, any branch), as Checkmarx One lists them; those known already are skipped. */
+  addScans(projectId, scans, now = new Date()) {
+    const meta = this.#index.projects[projectId];
+    if (!meta) return 0;
+    const p = this.project(projectId);
+    const known = new Set(p.scans.map((s) => s.id));
+    let added = 0;
+    for (const scan of scans) {
+      const id = text(scan?.id, 120);
+      if (!id || known.has(id)) continue;
+      known.add(id);
+      const s = {
+        id,
+        b: text(scan.branch, 200),
+        at: scan.createdAt ?? scan.updatedAt ?? null,
+        st: statusOf(scan),
+        en: engineList(scan),
+        o: originOfScan(scan),
+        by: text(scan.initiator, 200),
+      };
+      p.scans.push(s);
+      added += 1;
+      const b = (meta.branches[s.b] ??= { scans: 0, completed: 0, first: null, last: null, walked: 0, walkedTo: null, open: 0, openBy: {}, totals: emptyCounts(), months: {} });
+      b.scans += 1;
+      if (s.st === 'Completed' || s.st === 'Partial') b.completed += 1;
+      if (s.at && (!b.first || s.at < b.first)) b.first = s.at;
+      if (s.at && (!b.last || s.at > b.last)) b.last = s.at;
+      meta.scanCount = (meta.scanCount ?? 0) + 1;
+      if (s.at && (!meta.scansReadTo || s.at > meta.scansReadTo)) meta.scansReadTo = s.at;
+      if (s.by && SAFE(s.by)) {
+        const i = (this.#index.initiators[s.by] ??= { first: null, last: null, scans: 0, origins: {} });
+        i.scans += 1;
+        if (s.at && (!i.first || s.at < i.first)) i.first = s.at;
+        if (s.at && (!i.last || s.at > i.last)) i.last = s.at;
+        if (SAFE(s.o)) i.origins[s.o] = (i.origins[s.o] ?? 0) + 1;
+      }
+    }
+    p.scans.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    meta.scansReadAt = now.toISOString();
+    this.#dirtyIndex = true;
+    if (added) this.#dirtyProjects.add(projectId);
+    return added;
+  }
+
+  /** The branch Value Map follows first in a project: Checkmarx One's main branch, else main or master, else its busiest. */
+  primaryOf(projectId) {
+    const meta = this.#index.projects[projectId];
+    if (!meta) return '';
+    const names = Object.keys(meta.branches);
+    if (meta.mainBranch && names.includes(meta.mainBranch)) return meta.mainBranch;
+    for (const b of ['main', 'master']) if (names.includes(b)) return b;
+    return names.sort((a, b) => meta.branches[b].completed - meta.branches[a].completed || a.localeCompare(b))[0] ?? '';
+  }
+
+  /**
+   * The next scan to read the results of: the oldest scan not walked yet on a primary branch, any project; then on
+   * other branches. Null when every completed scan has been walked.
+   */
+  nextScan() {
+    let best = null;
+    for (const [projectId, meta] of Object.entries(this.#index.projects)) {
+      if (meta.removed) continue;
+      const primary = this.primaryOf(projectId);
+      for (const [branch, b] of Object.entries(meta.branches)) {
+        if (b.walked >= b.completed) continue;
+        const p = this.project(projectId);
+        const scan = p.scans.find((s) => s.b === branch && (s.st === 'Completed' || s.st === 'Partial') && (!b.walkedTo || s.at > b.walkedTo) && !(p.branches[branch]?.walkedIds ?? []).includes(s.id));
+        if (!scan) {
+          b.walked = b.completed; // nothing left that can be read (no dates): counted as read
+          continue;
+        }
+        const rank = branch === primary ? 0 : 1;
+        if (!best || rank < best.rank || (rank === best.rank && String(scan.at) < String(best.scan.at))) best = { projectId, branch, scan, rank };
+      }
+    }
+    return best;
+  }
+
+  /** One scan's results, compared with the branch's last scan walked: the counters move on. */
+  walk(projectId, branch, scan, rows) {
+    const meta = this.#index.projects[projectId];
+    const p = this.project(projectId);
+    const b = meta.branches[branch];
+    const state = (p.branches[branch] ??= { prev: {}, everFixed: [], walkedIds: [] });
+    const prev = new Map(Object.entries(state.prev));
+    const cur = resultsOfScan(rows);
+    const everFixed = new Set(state.everFixed);
+    const first = !b.walkedTo;
+    const diff = first ? { reported: [...cur.keys()], fixed: [], changedAway: [], reoccurred: [], next: new Map([...cur].map(([k, r]) => [k, { ...r, d: scan.at }])) } : compareScans(prev, cur, { engines: scan.en, everFixed, at: scan.at });
+    const month = monthOf(scan.at);
+    const primary = branch === this.primaryOf(projectId);
+    const count = (kind, n) => {
+      if (!n) return;
+      addCounts(b.totals, kind, n);
+      addCounts((b.months[month] ??= emptyCounts()), kind, n);
+    };
+    // The branch's own counts, then the project's, each issue once whatever branch reports it.
+    count('reported', diff.reported.length);
+    count('fixed', diff.fixed.length);
+    count('changedAway', diff.changedAway.length);
+    count('reoccurred', diff.reoccurred.length);
+    const projectCount = (kind, n) => {
+      if (!n) return;
+      addCounts(meta.totals, kind, n);
+      addCounts((meta.months[month] ??= emptyCounts()), kind, n);
+    };
+    projectCount('reported', diff.reported.filter((k) => !p.seen.has(k)).length);
+    for (const k of diff.reported) p.seen.add(k);
+    projectCount('fixed', diff.fixed.filter((k) => !p.fixed.has(k)).length);
+    const days = diff.fixed.filter((k) => !p.fixed.has(k)).map((k) => (Date.parse(scan.at) - Date.parse(prev.get(k)?.d ?? scan.at)) / DAY).filter((d) => d >= 0);
+    meta.totals.fixDays = (meta.totals.fixDays ?? 0) + days.reduce((a, d) => a + d, 0);
+    meta.totals.fixCount = (meta.totals.fixCount ?? 0) + days.length;
+    if (primary) {
+      b.totals.fixDays = (b.totals.fixDays ?? 0) + days.reduce((a, d) => a + d, 0);
+      b.totals.fixCount = (b.totals.fixCount ?? 0) + days.length;
+    }
+    for (const k of diff.fixed) p.fixed.add(k);
+    projectCount('changedAway', diff.changedAway.length && primary ? diff.changedAway.length : 0);
+    projectCount('reoccurred', diff.reoccurred.length && primary ? diff.reoccurred.length : 0);
+    for (const k of diff.fixed) everFixed.add(k);
+    for (const k of diff.reoccurred) everFixed.delete(k);
+    state.prev = Object.fromEntries(diff.next);
+    state.everFixed = [...everFixed];
+    state.walkedIds = [...state.walkedIds, scan.id].slice(-20);
+    b.walked += 1;
+    b.walkedTo = scan.at;
+    b.open = diff.next.size;
+    b.openBy = {};
+    for (const r of diff.next.values()) b.openBy[r.v] = (b.openBy[r.v] ?? 0) + 1;
+    this.#index.lastWalkAt = new Date().toISOString();
+    this.#dirtyIndex = true;
+    this.#dirtyProjects.add(projectId);
+    return diff;
+  }
+
+  /** A scan whose results cannot be read (removed from Checkmarx One): counted as read, nothing changes. */
+  skip(projectId, branch, scan) {
+    const b = this.#index.projects[projectId]?.branches?.[branch];
+    if (!b) return;
+    const state = (this.project(projectId).branches[branch] ??= { prev: {}, everFixed: [], walkedIds: [] });
+    state.walkedIds = [...state.walkedIds, scan.id].slice(-20);
+    b.walked += 1;
+    this.#dirtyIndex = true;
+    this.#dirtyProjects.add(projectId);
+  }
+
+  /** How far the reading has got: completed scans walked of all, primary branches apart. */
+  progress() {
+    const out = { scans: 0, walked: 0, primaryScans: 0, primaryWalked: 0 };
+    for (const [id, meta] of Object.entries(this.#index.projects)) {
+      if (meta.removed) continue;
+      const primary = this.primaryOf(id);
+      for (const [name, b] of Object.entries(meta.branches)) {
+        out.scans += b.completed;
+        out.walked += Math.min(b.walked, b.completed);
+        if (name === primary) {
+          out.primaryScans += b.completed;
+          out.primaryWalked += Math.min(b.walked, b.completed);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Every scan known, for the dashboard (minimal records). */
+  *allScans() {
+    for (const [id, meta] of Object.entries(this.#index.projects)) {
+      for (const s of this.project(id).scans) yield { ...s, projectId: id, removed: Boolean(meta.removed) };
+    }
+  }
+
+  flush() {
+    if (!this.#dir) return;
+    try {
+      if (this.#dirtyProjects.size) fs.mkdirSync(path.join(this.#dir, 'projects'), { recursive: true, mode: 0o700 });
+      for (const id of this.#dirtyProjects) {
+        const p = this.#projects.get(id);
+        if (p) writeState(this.#file(id), { scans: p.scans, branches: p.branches, seen: [...p.seen], fixed: [...p.fixed] });
+      }
+      this.#dirtyProjects.clear();
+      if (this.#dirtyIndex) {
+        fs.mkdirSync(this.#dir, { recursive: true, mode: 0o700 });
+        writeState(path.join(this.#dir, 'index.json'), this.#index);
+        this.#dirtyIndex = false;
+      }
+    } catch (error) {
+      console.warn(`[value map] could not save: ${error.message}`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The page: everything at once, for a period and a choice of branches
+// ---------------------------------------------------------------------------
+
+const sumCounts = (list) => list.reduce((acc, c) => {
+  for (const k of Object.keys(emptyCounts())) acc[k] += c?.[k] ?? 0;
+  return acc;
+}, emptyCounts());
+const pct = (n, d) => (d ? Math.round((n / d) * 1000) / 10 : null);
+
+/**
+ * What Value Map shows, for `since` (ISO, or null: since the first scan) and `branches` ('primary', 'all').
+ * `people`: mergePeople's answer. `ai`: the Impact page's figures since the first reading (or null).
+ */
+export function valueMapView(store, { since = null, branches = 'primary', people = { people: [], bots: [] }, ai = null, now = new Date() } = {}) {
+  const idx = store.index;
+  const inRange = (month) => !since || month >= monthOf(since);
+  const recent = new Date(now.getTime() - 30 * DAY).toISOString();
+  const dormantSince = new Date(now.getTime() - 90 * DAY).toISOString();
+  const months = new Map();
+  const monthRow = (m) => {
+    if (!months.has(m)) months.set(m, { month: m, ...emptyCounts(), scans: 0, failed: 0, origins: {} });
+    return months.get(m);
+  };
+  const projects = [];
+  let open = 0;
+  const openBy = {};
+  const totals = emptyCounts();
+  for (const [id, meta] of Object.entries(idx.projects)) {
+    const primary = store.primaryOf(id);
+    const list = branches === 'all' ? Object.entries(meta.branches) : Object.entries(meta.branches).filter(([b]) => b === primary);
+    // The lifecycle: one issue once per project (all branches), or the primary branch's own.
+    const monthly = branches === 'all' ? meta.months : meta.branches[primary]?.months ?? {};
+    const own = emptyCounts();
+    for (const [m, c] of Object.entries(monthly)) {
+      if (!inRange(m)) continue;
+      const row = monthRow(m);
+      for (const k of Object.keys(emptyCounts())) {
+        row[k] += c[k] ?? 0;
+        own[k] += c[k] ?? 0;
+      }
+    }
+    // Days to fix: each issue once in the project (all branches), or the primary branch's own.
+    const fixFrom = branches === 'all' ? meta.totals : meta.branches[primary]?.totals;
+    own.fixDays = fixFrom?.fixDays ?? 0;
+    own.fixCount = fixFrom?.fixCount ?? 0;
+    for (const k of Object.keys(emptyCounts())) totals[k] += own[k];
+    const pb = meta.branches[primary];
+    if (!meta.removed && pb) {
+      open += pb.open;
+      for (const [v, n] of Object.entries(pb.openBy ?? {})) openBy[v] = (openBy[v] ?? 0) + n;
+    }
+    const last = Object.values(meta.branches).reduce((t, b) => (b.last && b.last > (t ?? '') ? b.last : t), null);
+    projects.push({
+      projectId: id,
+      name: meta.name,
+      removed: Boolean(meta.removed),
+      createdAt: meta.createdAt,
+      repo: Boolean(meta.repoUrl),
+      primary,
+      scans: Object.values(meta.branches).reduce((n, b) => n + b.scans, 0),
+      lastScan: last,
+      active: Boolean(last && last >= recent),
+      dormant: !last || last < dormantSince,
+      ...own,
+      avgFixDays: own.fixCount ? Math.round((own.fixDays / own.fixCount) * 10) / 10 : null,
+      open: pb?.open ?? 0,
+      openBy: pb?.openBy ?? {},
+      branches: list.map(([name, b]) => ({ name, primary: name === primary, scans: b.scans, completed: b.completed, walked: Math.min(b.walked, b.completed), first: b.first, last: b.last, open: b.open, ...sumCounts(Object.entries(b.months).filter(([m]) => inRange(m)).map(([, c]) => c)) })).sort((a, b) => Number(b.primary) - Number(a.primary) || (b.last ?? '').localeCompare(a.last ?? '')),
+    });
+  }
+
+  // Scans: by month, status, engine and where they came from.
+  const byStatus = {};
+  const byEngine = {};
+  const byOrigin = {};
+  const branchesSeen = new Set();
+  let scans = 0;
+  for (const s of store.allScans()) {
+    const m = monthOf(s.at);
+    if (!inRange(m)) continue;
+    scans += 1;
+    byStatus[s.st] = (byStatus[s.st] ?? 0) + 1;
+    for (const e of s.en ?? []) if (SAFE(e)) byEngine[e] = (byEngine[e] ?? 0) + 1;
+    const o = SAFE(s.o) ? s.o : 'Unknown';
+    const oo = (byOrigin[o] ??= { origin: o, scans: 0, projects: new Set(), first: null, last: null, bots: 0 });
+    oo.scans += 1;
+    oo.projects.add(s.projectId);
+    if (s.at && (!oo.first || s.at < oo.first)) oo.first = s.at;
+    if (s.at && (!oo.last || s.at > oo.last)) oo.last = s.at;
+    if (s.by && isBot({ username: s.by })) oo.bots += 1;
+    branchesSeen.add(`${s.projectId}\u0000${s.b}`);
+    if (m) {
+      const row = monthRow(m);
+      row.scans += 1;
+      if (s.st === 'Failed') row.failed += 1;
+      row.origins[o] = (row.origins[o] ?? 0) + 1;
+    }
+  }
+  const integrations = Object.values(byOrigin).map((o) => ({ ...o, projects: o.projects.size })).sort((a, b) => b.scans - a.scans);
+  const live = projects.filter((p) => !p.removed);
+  const inPeriod = (p) => !since || (p.first ?? '') >= since;
+  const progress = store.progress();
+  const reported = totals.reported;
+  return {
+    startedAt: idx.startedAt,
+    projectsReadAt: idx.projectsReadAt,
+    lastWalkAt: idx.lastWalkAt,
+    error: idx.error,
+    since,
+    branches,
+    progress: { ...progress, done: progress.scans > 0 && progress.walked >= progress.scans, primaryDone: progress.primaryScans > 0 && progress.primaryWalked >= progress.primaryScans },
+    dashboard: {
+      reported,
+      fixed: totals.fixed,
+      fixedShare: pct(totals.fixed, reported),
+      changedAway: totals.changedAway,
+      changedAwayShare: pct(totals.changedAway, totals.fixed + totals.changedAway),
+      reoccurred: totals.reoccurred,
+      reoccurredShare: pct(totals.reoccurred, totals.fixed),
+      open,
+      openBy: Object.fromEntries(Object.entries(openBy).map(([v, n]) => [SEVERITY_OF[v] ?? 'INFO', n])),
+      avgFixDays: totals.fixCount ? Math.round((totals.fixDays / totals.fixCount) * 10) / 10 : null,
+      scans,
+      failedScans: byStatus.Failed ?? 0,
+      projects: live.length,
+      activeProjects: live.filter((p) => p.active).length,
+      dormantProjects: live.filter((p) => p.dormant).length,
+      repoProjects: live.filter((p) => p.repo).length,
+      branches: branchesSeen.size,
+      integrations: integrations.length,
+      topIntegration: integrations[0]?.origin ?? null,
+      people: people.people.length,
+      peopleThisMonth: people.people.filter((p) => monthOf(p.first) === monthOf(now.toISOString())).length,
+      bots: people.bots.length,
+      botScans: people.bots.reduce((n, b) => n + b.scans, 0),
+      engines: byEngine,
+      ai: ai ? { hours: ai.hours?.total ?? 0, noiseRemoved: ai.noiseRemoved ?? 0, aiFixed: ai.aiFixed ?? 0, credits: ai.credits?.total ?? 0, value: ai.money?.value ?? null, currency: ai.money?.currency ?? '' } : null,
+    },
+    months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)),
+    projects: projects.sort((a, b) => Number(a.removed) - Number(b.removed) || b.reported - a.reported || a.name.localeCompare(b.name)),
+    integrations,
+    status: byStatus,
+    people: people.people.filter(inPeriod),
+    bots: people.bots,
+  };
+}

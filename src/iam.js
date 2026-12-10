@@ -73,6 +73,7 @@ export const PERMISSIONS = [
   { id: 'labs.statusBoard', group: 'Labs', label: 'Labs: Status board', description: 'Every project\u2019s last scan and its results at a glance (once its activation code is in force). Also needs Fetch findings.' },
   { id: 'labs.consolidated', group: 'Labs', label: 'Labs: Consolidated view', description: 'Every connected tenant in one place, read only (once its activation code is in force), and only for the people an Admin also ticks under People & roles.' },
   { id: 'labs.govern', group: 'Labs', label: 'Labs: Govern', description: 'Credit governance (once its activation code is in force). What they may do there still follows the Govern permissions.' },
+  { id: 'labs.valueMap', group: 'Labs', label: 'Labs: Value Map', description: 'What the tenant\u2019s Checkmarx One has been used for since its first scan and the value it brought: findings reported, fixed in code, changed away and reoccurred, scans, branches, integrations, people and bots, contributing developers and licence usage, and the value report as slides. Also needs Fetch findings.' },
   { id: 'activation.view', group: 'Settings', label: 'See the Activation codes page', description: 'Open Settings → Activation codes read-only: which add-ons are unlocked, and until when.' },
   { id: 'activation.manage', group: 'Settings', label: 'Activation codes', description: 'Enter the activation codes that unlock add-ons on this installation (Hebrew; several Checkmarx One tenants), or turn them off.', special: true },
   { id: 'tenants.manage', group: 'Settings', label: 'Super Admin: tenants', description: 'With a tenants activation code: turn on several Checkmarx One tenants, add, rename and remove them, switch between them, and choose who works in which.', special: true },
@@ -844,7 +845,7 @@ function migrateRolesGovern(state) {
  * permission Govern; and the role of anyone an Admin ticked for the consolidated view keeps it for them.
  */
 const ROLES_LABS = 'roles-labs';
-export const LABS_ITEM_PERMISSIONS = ['labs.codeAuthors', 'labs.identityMatching', 'labs.fusionResults', 'labs.faeFlush', 'labs.statusBoard', 'labs.consolidated', 'labs.govern'];
+export const LABS_ITEM_PERMISSIONS = ['labs.codeAuthors', 'labs.identityMatching', 'labs.fusionResults', 'labs.faeFlush', 'labs.statusBoard', 'labs.consolidated', 'labs.govern', 'labs.valueMap'];
 function migrateRolesLabs(state) {
   const ticked = new Set(state.users.filter((u) => u.consolidated === true).map((u) => u.role));
   for (const [id, role] of Object.entries(state.roles)) {

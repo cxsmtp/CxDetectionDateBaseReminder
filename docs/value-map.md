@@ -1,0 +1,153 @@
+# Labs: Value Map
+
+**Labs → Value Map** (from MZ-01.01.24) shows what the tenant's Checkmarx One has been used for since its first scan, and the value it brought. One compact dashboard is on top, with everything at once. The detail is in tabs below, and a value report can be downloaded as slides, PowerPoint or PDF.
+
+Its role needs **Labs** and **Labs: Value Map** (People & roles), plus **Fetch findings**. Admins have them.
+
+## Where it comes from
+
+Everything is read from the tenant's own Checkmarx One, and from the git hosts connected under Settings.
+
+**When reading starts.** Nothing is read until someone first opens Value Map in a tenant. From then on, a little is read every minute, in the background, after anything people are waiting for:
+
+| What | How often | From |
+| --- | --- | --- |
+| Projects | every 6 hours | `/api/projects` |
+| Each project's new scans, on every branch, any status | hourly | `/api/scans` |
+| Each scan's results, oldest first | until all are read, then each new scan | `/api/results` |
+| The tenant's users | daily | Checkmarx One's IAM, as Govern reads them |
+| Lines of code of each project's last scan on its primary branch | every 6 hours | `/api/sast-metadata` |
+| Who committed to the repositories scanned (their default branch) | every 12 hours | GitHub, GitLab, Azure DevOps and Bitbucket, through Settings → Git, read the way cloc-fusion reads them |
+
+**Order of reading.** Every project's **primary branch** is read first: Checkmarx One's main branch, else `main` or `master`, else the branch with the most scans. The other branches come after. The line under the title says how far the reading has got. Each scan is read once; after that, only new scans.
+
+**Storage.** What has been read is kept in `value-map/` in the tenant's folder, and in backups:
+
+- `index.json`: what the page shows;
+- one file per project: its scans, and each branch's results as short hashes.
+
+**Read again** reads the projects and every project's new scans at once.
+
+## The findings lifecycle
+
+Each result is followed from one scan of its branch to the next scan of that branch that ran its engine. A result whose engine did not run in a scan is carried over, never counted as fixed.
+
+| Count | Meaning |
+| --- | --- |
+| **Reported** | A result seen for the first time. One issue counts once in a project, however many scans and branches report it. |
+| **Fixed in code** | No longer reported, with nothing like it newly reported in its place. It is proven by the next scan. |
+| **Changed away** | No longer reported, but something like it was newly reported in the same scan. "Like it" means the same rule in the same file (SAST, KICS and the rest), or the same vulnerability in the same package whatever its version (SCA, containers). The code moved or changed, so Checkmarx One could not match the two. It is the same issue under a new identity, not a fix. |
+| **Reoccurred** | Reported again on a branch after it was fixed in code there. |
+| **Open now** | What the last scan of each primary branch reports, by severity. |
+| **Days to fix** | On average, from when an issue was first seen to the scan that no longer reported it. |
+
+**Since** narrows the period: the first scan, 12 months, 90 days or 30 days.
+
+**Branches** chooses what counts:
+
+- **primary**: each project's primary branch;
+- **all**: every branch, each issue still counted once per project.
+
+## The dashboard
+
+| Tile | What it shows |
+| --- | --- |
+| Lifecycle | Findings reported, fixed in code (and the share of reported), changed away, reoccurred, open now (with a severity bar) and days to fix. |
+| Scans | Scans (and how many failed). |
+| Projects | Projects (active: scanned in the last 30 days; dormant: not for 90 days). |
+| Branches and integrations | Branches, and integrations: where scans came from, as Checkmarx One records each scan's source (CLI, GitHub, Jenkins, the web app and so on). |
+| People and bots | People onboarded, and bots (see [People and bots](#people-and-bots)). |
+| Developers and licence | Contributing developers, and licence usage. |
+| AI | AI hours saved, from the [Impact page](impact.md). |
+
+Two compact charts follow:
+
+- the lifecycle month by month;
+- scans month by month, by integration.
+
+## The tabs
+
+| Tab | What it lists |
+| --- | --- |
+| **Findings lifecycle** | Month by month. |
+| **Projects** | Each project with its primary branch and counts. Open one for its branches. |
+| **Scans & branches** | Every branch scanned: scans, how many have been read, open results, and its first and last scan. |
+| **Integrations** | Scans, share, projects, scans by bots, and first and last use; the engines run; projects connected to a repository. |
+| **People & bots** | People one each, and bots and service accounts apart. |
+| **Developers & licence** | Contributing developers and licence usage (below). |
+| **Value report** | The slides (below). |
+
+Each tab has **Export CSV**.
+
+## People and bots
+
+People come from the tenant's Checkmarx One users and from scan initiators. One person counts once:
+
+- the same email in any case, or with a "+tag", is one person: `john+ci@acme.com` is `john@acme.com`;
+- a username that is an email's name part is that person: `jdoe` and `jdoe@acme.com`;
+- so is a username with an address learned for it (Settings → Initiator addresses).
+
+**Bots and service accounts** are counted apart, and the dashboard gives their number. They are:
+
+- `[bot]` accounts;
+- CI and build systems (Jenkins, GitHub Actions, Azure Pipelines and others);
+- Dependabot and Renovate;
+- Checkmarx One's `service-account-…` users for API keys;
+- no-reply addresses;
+- names that are only an id.
+
+## Contributing developers and licence
+
+**Contributing developers** are the unique people who committed to the repositories the tenant scans in the last **90 days**. The window can be widened to 180 days or 12 months.
+
+**How they are read.** The way cloc-fusion reads them, with the same engine the calculator's Count from git uses (`src/cloc-fusion/`), through the git connections under Settings → Git (GitHub and GitHub Enterprise, GitLab and self-managed GitLab, Azure DevOps Services and Server, Bitbucket Cloud and Data Center). For each repository scanned in the last 12 months:
+
+- **Finding it.** It is found in its organisation's list on its host, which gives its default branch, as the host says. The organisation is a GitHub organisation, a GitLab group (subgroups included), an Azure DevOps organisation or collection, a Bitbucket workspace or a Bitbucket Data Center project. Each organisation is listed once.
+- **Any address form.** The repository is found from any form its address takes: https or SSH (`git@…`, `ssh.dev.azure.com`), `.visualstudio.com`, GitLab pages (`/-/tree/…`), a GitLab served under a path, Bitbucket's `scm/` and `projects/…/repos/…` pages, and names with spaces.
+- **Which commits.**
+  - Only the commits of its **default branch** in the window are read.
+  - The **committer's date** decides the window, so a rebased or cherry-picked commit with an old author date still counts.
+  - **Merge commits are left out**: someone who only merges is not a contributing developer.
+- **Reading every page.** Every page is read as the host gives it. Rate limits and server errors are retried, and an empty repository is read as having no commits.
+- **Not found.** A repository on a host with no connection, or not in its organisation's list, is counted as not found.
+
+**One each, bots apart.**
+
+- **One person.** One person is one email address, in any case and without a "+tag". GitHub's private addresses (`…@users.noreply.github.com`) count by the login inside them. A login and an email with the same name part are one person when only one email has that name part.
+- **Bots** are counted apart and are not developers:
+  - the ones cloc-fusion knows: `[bot]` accounts, Dependabot, Renovate, GitHub Actions, Snyk, Greenkeeper, Azure Pipelines, GitLab's bot, semantic-release, Mergify, Codecov, Jenkins, WhiteSource and Mend;
+  - names that are plainly a bot or a pipeline;
+  - the Admin's own patterns (**Also bots**, for example `svc-*` or `*jenkins*`).
+- **Domains never count.** An address is judged by its name part only, so a word in a domain (`jane@build.acme.com`) never makes a person a bot.
+
+**The code fence.** One contributing developer covers up to **15 million lines of code**. An Admin can change that figure. Code beyond that counts more contributing developers. Usage is given both ways:
+
+- **by developers**: the contributing developers in the window;
+- **by lines of code**: the lines of code of each project scanned in the window, at its last primary-branch scan, ÷ the lines per developer, rounded up;
+- **counted**: the higher of the two.
+
+**Licence usage.** An Admin gives the licensed number of contributing developers (someone who may manage the Checkmarx One integration; it is recorded in the audit log). Usage is counted ÷ licensed:
+
+- **High**: over 105%;
+- **Equal**: 95–105%;
+- **Low**: under 95%.
+
+## The value report
+
+**Value report** draws 16:9 slides in the template of the Cx Credits Calculator's summary: a dark header band, the customer's name and the slide's title, the page number, KPI cards and charts, and the date in the footer. Choose the slides, give the customer's name and who prepared it. The slides are:
+
+1. the cover;
+2. value at a glance;
+3. findings month by month;
+4. how the platform is used;
+5. contributing developers and licence;
+6. what AI did;
+7. projects;
+8. next steps (written from the figures).
+
+**Preview** shows the slides on the page. **Download PowerPoint** and **Download PDF** save them:
+
+- **PowerPoint**: one picture per slide, with each slide's points in its notes;
+- **PDF**: one picture per page.
+
+Both are made in the browser from the figures on the page. Nothing is sent anywhere.

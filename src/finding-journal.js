@@ -12,6 +12,7 @@
 
 import { billingUnit } from './credit-allocations.js';
 import { engineOf } from './engines.js';
+import { groupIdFor } from './cxone/ai-assist.js';
 import { readState, writeState } from './state-file.js';
 
 const DAY = 86_400_000;
@@ -25,6 +26,10 @@ const CONFIRMED = new Set(['CONFIRMED', 'URGENT']);
  *   p project id · n project name · r risk id · u Checkmarx One result (billing unit)
  *   s severity · d first detected (Checkmarx One) · o first seen open here
  *   c confirmed at · x judged not exploitable at · g seen gone at · k engine (SAST, SCA…)
+ * To look a finding up in Checkmarx One's own AI records later (from MZ-01.01.24: AI run anywhere counts):
+ *   gi its AI group id · l the last scan it was seen in · pk SCA package
+ *   t AI Triage seen in Checkmarx One (counted at) · tc its record looked up at
+ *   m AI Remediation seen in Checkmarx One (counted at) · mc its record looked up at
  */
 export class FindingJournal {
   #file;
@@ -90,6 +95,20 @@ export class FindingJournal {
         delete e.g;
         this.#dirty = true;
       }
+      // Where to find it again in Checkmarx One's AI records (src/routes/impact.js sweepAiRecords).
+      const groupId = groupIdFor({ ...risk, projectId });
+      if (groupId && e.gi !== groupId) {
+        e.gi = groupId;
+        this.#dirty = true;
+      }
+      if (risk.scanId && e.l !== String(risk.scanId)) {
+        e.l = String(risk.scanId);
+        this.#dirty = true;
+      }
+      if (risk.packageIdentifier && e.pk !== risk.packageIdentifier) {
+        e.pk = String(risk.packageIdentifier);
+        this.#dirty = true;
+      }
       const engine = engineOf(risk.scanner);
       if (engine && e.k !== engine) {
         e.k = engine;
@@ -127,6 +146,18 @@ export class FindingJournal {
       }
     }
     if (this.#dirty) this.#schedule();
+  }
+
+  /**
+   * What Checkmarx One's own AI records say of one finding (AI run outside MissionZero too): `t` / `m` when AI
+   * Triage / AI Remediation is seen there, `tc` / `mc` when its record was looked up (seen or not).
+   */
+  markAi(projectId, riskId, fields) {
+    const e = this.#byProject.get(String(projectId))?.get(String(riskId));
+    if (!e) return;
+    for (const k of ['t', 'tc', 'm', 'mc']) if (fields[k] && e[k] !== fields[k]) e[k] = fields[k];
+    this.#dirty = true;
+    this.#schedule();
   }
 
   /** Every entry (copies), for the Impact page. */

@@ -246,6 +246,26 @@ http.createServer((req, res) => {
       }
       // GitHub, for REPOS=1: what each repository protects (GitHub reads need no Checkmarx One token).
       let gm0;
+      // Who committed (Labs → Value Map's contributing developers): project N's repository has commits by dev{N%4} and
+      // dev{(N+1)%4} (one of them under a "+tag" and another case), and by dependabot[bot]; within the "since" asked.
+      if ((gm0 = u.pathname.match(/^\/api\/v3\/repos\/acme\/project-(\d+)\/commits$/)) && REPOS) {
+        bump('git-commits');
+        const n = Number(gm0[1]);
+        const page = Number(u.searchParams.get('page') || 1);
+        const since = Date.parse(u.searchParams.get('since') ?? '') || 0;
+        const at = (d) => new Date(Date.now() - d * 86400000).toISOString();
+        // As GitHub gives them: the committer's date decides the window (a rebased commit keeps its old author date);
+        // a merge (two parents) by merger@acme.io is never a contributor.
+        const commit = (email, name, d, { login = null, authored = d, parents = 1 } = {}) => ({ sha: `${n}-${email}-${d}`, commit: { author: { email, name, date: at(authored) }, committer: { email, name, date: at(d) } }, author: login ? { login } : null, parents: Array.from({ length: parents }, (_, k) => ({ sha: `p${k}` })) });
+        const list = page > 1 ? [] : [commit(`dev${n % 4}@acme.io`, `Dev ${n % 4}`, 5, { authored: 400 }), commit(`Dev${(n + 1) % 4}+ci@ACME.io`, `Dev ${(n + 1) % 4}`, 40), commit(`old${n}@acme.io`, `Old ${n}`, 200), commit('49699333+dependabot[bot]@users.noreply.github.com', 'dependabot[bot]', 3, { login: 'dependabot[bot]' }), commit('merger@acme.io', 'Merger', 2, { parents: 2 })];
+        return send(200, list.filter((c) => Date.parse(c.commit.committer.date) >= since));
+      }
+      // GitHub: the organisation's repositories (Value Map finds each scanned repository there: its default branch).
+      if (u.pathname === '/api/v3/orgs/acme/repos' && REPOS) {
+        bump('github-repos');
+        const base = `http://127.0.0.1:${process.env.PORT || 4101}`;
+        return send(200, Array.from({ length: PROJECTS }, (_, i) => ({ id: 9000 + i, name: `project-${i}`, full_name: `acme/project-${i}`, clone_url: `${base}/acme/project-${i}.git`, html_url: `${base}/acme/project-${i}`, default_branch: 'main', size: 10, private: true })));
+      }
       if ((gm0 = u.pathname.match(/^\/api\/v3\/repos\/acme\/project-(\d+)\/branches$/)) && REPOS) {
         bump('github-branches');
         return send(200, u.searchParams.get('protected') === 'true' ? protectedOf(Number(gm0[1])).map((name) => ({ name, protected: true })) : []);

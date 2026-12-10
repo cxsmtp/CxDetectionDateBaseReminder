@@ -56,7 +56,7 @@ test('impact: hours saved, noise removed, AI against manual time to fix, debt an
   assert.equal(impact.manualFixed, 1);
   assert.equal(impact.noiseRemoved, 1);
   assert.equal(impact.aiTriaged, 2);
-  assert.deepEqual(impact.credits, { triage: 2, remediation: 3, total: 5 });
+  assert.deepEqual(impact.credits, { triage: 2, remediation: 3, total: 5, mz: 5 });
   // 2 results × 30 min + 1 fix × 120 min = 3 h.
   assert.deepEqual(impact.hours, { triage: 1, fix: 2, total: 3 });
   assert.deepEqual(impact.money, { value: 300, cost: 10, net: 290, currency: 'USD' });
@@ -78,3 +78,49 @@ test('impact: hours saved, noise removed, AI against manual time to fix, debt an
 });
 
 const round = (n) => Math.round(n * 10) / 10;
+
+test('AI run anywhere counts: the whole tenant from Checkmarx One, with MissionZero\'s share', () => {
+  const journal = [
+    // Cleared through MissionZero.
+    { p: 'p1', n: 'Payments', r: 'a', u: 'g:A', s: 'HIGH', o: at(0).toISOString(), x: at(5).toISOString() },
+    // Cleared by AI Triage run in Checkmarx One itself (its record looked up: t).
+    { p: 'p1', n: 'Payments', r: 'b', u: 'g:B', s: 'HIGH', o: at(0).toISOString(), x: at(6).toISOString(), t: at(6).toISOString(), tc: at(7).toISOString() },
+    // Judged not exploitable by a person: no AI record.
+    { p: 'p1', n: 'Payments', r: 'c', u: 'g:C', s: 'LOW', o: at(0).toISOString(), x: at(6).toISOString(), tc: at(7).toISOString() },
+    // Fixed with AI Remediation run elsewhere (m), and one fixed by hand.
+    { p: 'p2', n: 'Mobile', r: 'd', u: 'g:D', s: 'CRITICAL', o: at(0).toISOString(), g: at(8).toISOString(), m: at(8).toISOString(), mc: at(9).toISOString() },
+    { p: 'p2', n: 'Mobile', r: 'e', u: 'g:E', s: 'MEDIUM', o: at(0).toISOString(), g: at(8).toISOString(), mc: at(9).toISOString() },
+  ];
+  const ledger = [{ kind: 'triage', projectId: 'p1', riskIds: ['a'], credits: 1, at: at(1).toISOString() }];
+  const settings = { triageMinutes: 20, fixMinutes: 120 };
+  const window = { from: at(0).toISOString(), to: at(20).toISOString(), now: at(20), settings, journal, ledger };
+
+  // Before the tenant's record is read: MissionZero's triage, but outcomes found in Checkmarx One's AI records count.
+  const alone = computeImpact(window);
+  assert.equal(alone.noiseRemoved, 2);
+  assert.deepEqual(alone.share.noise, { mz: 1, elsewhere: 1 });
+  assert.equal(alone.aiFixed, 1);
+  assert.equal(alone.manualFixed, 1);
+  assert.deepEqual(alone.share.fixed, { mz: 0, elsewhere: 1 });
+  assert.equal(alone.tenant, null);
+
+  // With the tenant's record: every AI action in its Checkmarx One, whoever ran it.
+  const tenant = {
+    readAt: at(19).toISOString(), window: 'last_30_days', credits: 40,
+    actions: { triage: { count: 24, credits: 24 }, auto_triage: { count: 6, credits: 6 }, remediation: { count: 3, credits: 10 } },
+    projects: { p1: { name: 'Payments', credits: 25, triage: 20, remediation: 0 }, p3: { name: 'Platform', credits: 9, triage: 9, remediation: 0 } },
+  };
+  const all = computeImpact({ ...window, tenant });
+  assert.equal(all.hours.triage, 10, '30 triaged in the tenant × 20 min');
+  assert.equal(all.hours.fix, 2, 'one proven AI fix × 120 min');
+  assert.deepEqual(all.share.hours, { mz: 0.3, elsewhere: 11.7 });
+  assert.deepEqual(all.share.triage, { mz: 1, elsewhere: 29 });
+  assert.deepEqual(all.credits, { triage: 1, remediation: 0, total: 40, mz: 1 });
+  assert.deepEqual(all.share.credits, { mz: 1, elsewhere: 39 });
+  assert.equal(all.tenant.autoTriage, 6);
+  // Per project: Checkmarx One's own triage counts and credits; a project with AI actions only there is listed too.
+  const p1 = all.byProject.find((p) => p.projectId === 'p1');
+  assert.equal(p1.aiTriaged, 20);
+  assert.equal(p1.credits, 25);
+  assert.ok(all.byProject.some((p) => p.projectId === 'p3' && p.projectName === 'Platform'));
+});

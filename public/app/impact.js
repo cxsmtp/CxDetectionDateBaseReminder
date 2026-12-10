@@ -41,20 +41,32 @@ function renderImpact() {
   mine.innerHTML = d.personal
     ? `<span>Worked out with your own figures from your profile.</span> <a href="#/settings/profile">Change them →</a>`
     : '';
-  const tile = (label, value, sub, hero = false, tone = '') => `<div class="impact-tile${hero ? ' hero' : ''}"><span class="label">${label}</span><span class="value${tone ? ` ${tone}` : ''}">${value}</span><span class="sub">${sub}</span></div>`;
+  const tile = (label, value, sub, hero = false, tone = '', share = '') => `<div class="impact-tile${hero ? ' hero' : ''}"><span class="label">${label}</span><span class="value${tone ? ` ${tone}` : ''}">${value}</span><span class="sub">${sub}</span>${share ? `<span class="share">${share}</span>` : ''}</div>`;
+  // AI run anywhere counts: each figure is the whole tenant's, with how much went through MissionZero under it.
+  const sh = d.share ?? {};
+  const shareLine = (part, unit = '') => (part && part.mz + part.elsewhere > 0 ? `<span>MissionZero ${num1(part.mz)}${unit}</span> · <span>elsewhere in Checkmarx One ${num1(part.elsewhere)}${unit}</span>` : '');
   const debt = d.debt;
   $('impact-tiles').innerHTML = [
-    tile('Hours saved', `${num1(d.hours.total)} h`, `<span>${num1(d.hours.triage)} h triage</span> · <span>${num1(d.hours.fix)} h fixing</span>`, true),
+    tile('Hours saved', `${num1(d.hours.total)} h`, `<span>${num1(d.hours.triage)} h triage</span> · <span>${num1(d.hours.fix)} h fixing</span>`, true, '', shareLine(sh.hours, ' h')),
     m.value === null
       ? tile('Value of that time', '—', `<a href="#/settings/profile">Set an hourly cost</a>`)
       // Amounts carry their currency, so they stay as they are; the words around them are translated on their own.
       : tile(m.cost === null ? 'Value of that time' : 'Saved, after credits', `<span translate="no">${escapeHtml(cashOf(m.net ?? m.value, m.currency))}</span>`, m.cost === null ? '<span>before the cost of credits</span>' : `<span><span translate="no">${escapeHtml(cashOf(m.value, m.currency))}</span> <span>saved</span></span> · <span><span translate="no">${escapeHtml(cashOf(m.cost, m.currency))}</span> <span>in credits</span></span>`),
-    tile('Noise removed', num1(d.noiseRemoved), '<span>findings AI Triage showed not exploitable</span>'),
-    tile('Fixed with AI', num1(d.aiFixed), `<span>${num1(d.manualFixed)} fixed by hand</span>`),
+    tile('Noise removed', num1(d.noiseRemoved), '<span>findings AI Triage showed not exploitable</span>', false, '', shareLine(sh.noise)),
+    tile('Fixed with AI', num1(d.aiFixed), `<span>${num1(d.manualFixed)} fixed by hand</span>`, false, '', shareLine(sh.fixed)),
     // Down is good: the change wears the good colour (with its arrow), never only colour.
     tile('Security debt', debt.change === null ? '—' : `${debt.change < 0 ? '▼' : debt.change > 0 ? '▲' : ''} ${Math.abs(debt.change)}%`, debt.zeroBy ? `<span>zero by ${escapeHtml(debt.zeroBy)} at this pace</span>` : '<span>open findings, weighted by severity</span>', false, debt.change < 0 ? 'good' : debt.change > 0 ? 'bad' : ''),
     tile('Credits per finding closed', num1(d.creditsPerClosed), d.costPerClosed === null ? '<span>fixed or cleared by AI</span>' : `<span><span translate="no">${escapeHtml(priceOf(d.costPerClosed, m.currency))}</span> <span>each</span></span>`),
   ].join('');
+  // The tenant's own record of AI actions (Checkmarx One's credit consumption): what the figures above count.
+  const t = d.tenant;
+  const rec = d.aiRecord ?? {};
+  const period = t?.window === 'last_30_days' ? 'last 30 days' : t?.window === 'last_90_days' ? 'last 90 days' : t?.month ? t.month : 'last 12 months';
+  $('impact-tenant').innerHTML = t
+    ? `<span>AI in the tenant's Checkmarx One, ${escapeHtml(period)}${t.monthsBefore ? escapeHtml(`, and ${t.monthsBefore} month${t.monthsBefore === 1 ? '' : 's'} kept here from ${t.firstMonth}`) : ''}:</span> <span>AI Triage ${num1(t.triage)}</span> · <span>Auto Triage ${num1(t.autoTriage)}</span> · <span>AI Remediation ${num1(t.remediation)}</span> · <span>${num1(t.credits)} credits</span>. <span>Through MissionZero: ${num1(sh.triage?.mz ?? 0)} triaged, ${num1(d.credits.mz ?? 0)} credits.</span>${t.readAt ? ` <span>Read ${escapeHtml(new Date(t.readAt).toLocaleString())}.</span>` : ''}`
+    : rec.error
+      ? `<span>The tenant's AI actions could not be read from Checkmarx One:</span> ${escapeHtml(rec.error)}. <span>The figures count what went through MissionZero, and findings found cleared or fixed with AI in Checkmarx One.</span>`
+      : '<span>The tenant\'s AI actions are read from Checkmarx One within the hour (every AI Triage and Remediation, whoever ran it). Until then the figures count what went through MissionZero.</span>';
   $('impact-debt-line').textContent = debt.change === null
     ? 'No open findings at the start of the period.'
     : `${debt.change <= 0 ? 'Down' : 'Up'} ${Math.abs(debt.change)}% in this period: from ${num1(debt.start)} to ${num1(debt.now)}.`;
@@ -62,7 +74,8 @@ function renderImpact() {
   renderImpactTimeToFix();
   const s = d.settings;
   $('impact-how').innerHTML = [
-    `Hours saved: Checkmarx One results triaged by AI (${num1(d.credits.triage)}) × ${s.triageMinutes} min, plus fixes with AI (${num1(d.aiFixed)}) × ${s.fixMinutes} min.`,
+    `Hours saved: Checkmarx One results triaged by AI (${num1((sh.triage?.mz ?? 0) + (sh.triage?.elsewhere ?? 0))}) × ${s.triageMinutes} min, plus fixes with AI (${num1(d.aiFixed)}) × ${s.fixMinutes} min.`,
+    'AI run anywhere counts: every AI Triage, Auto Triage and AI Remediation in the tenant\'s Checkmarx One (its record of credits used), whoever ran it, not only through MissionZero. A finding counts as cleared or fixed with AI when Checkmarx One\'s own AI record for it says so, looked up once per finding.',
     'A fix counts only once Checkmarx One no longer reports the finding. Rows that share one result count once.',
     m.value === null ? 'Money: set an hourly cost and the price of one credit under Settings → AI & credit pool.' : 'Money: hours saved × the hourly cost, less the credits used × the price of one credit (both under Settings → AI & credit pool).',
     'Security debt: open Checkmarx One results weighted by severity (critical 10, high 5, medium 2, low 1). The date it reaches zero follows the last four weeks.',

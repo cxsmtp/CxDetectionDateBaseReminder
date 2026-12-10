@@ -535,6 +535,7 @@ A feature starts in Beta: in Labs, only the roles holding **See Labs** and its o
 | **Fusion results** | Everyone who loads findings sees **Labs → Fusion results**, with its own line to load Fusion's results, and the Workbench's **Fusion** column. |
 | **FAE Flush** | It moves out of Labs to the top of **Act** (FAE Flush, Workbench, Automation, Dashboard); the Workbench stays the home page. Anyone who manages the Checkmarx One integration can run it. |
 | **Govern** | It moves out of Labs to the **Credits** group of the menu, after Audit. Everyone holding a Govern permission uses it, without a Labs permission. |
+| **Value Map** | It loses its Beta label; everyone who loads findings sees **Labs → Value Map**, without a Labs permission. |
 
 **Cx Credits Calculator** (from MZ-01.01.13), at the end of the same page, turns the calculator on and says where it is. The calculator runs on its own, at an address of its own and with its own sign-in; CxMissionZero only sends people there. It is **off** on a new server: the menu has no calculator. To turn it on, type **The calculator's address** (such as `http://server:8333/`; it must start with `http://` or `https://`), tick **Show Cx Credits Calculator in the menu and open it at this address** and **Save**. From then on **Cx Credits Calculator** is in the menu (group **Credits**) for the roles that may use the calculator, and opens that address in a new tab; `/calculator` on this server, typed or kept as a bookmark, leads there too. Untick it and save to take it out of the menu again; the address is kept for the next time. Who may open the calculator is decided there, by its own sign-in. Only an Admin can change it, and each change is in the audit log. *Before MZ-01.01.13* the calculator was a page inside CxMissionZero. That built-in calculator is now muted: nothing it saved is deleted, and a server started with `CALCULATOR_BUILTIN=on` has it as before (see [Cx Credits Calculator](#cx-credits-calculator)).
 
@@ -1139,6 +1140,8 @@ Until an Admin writes them, suggestions are used by CxMissionZero alone: the Wor
 
 What AI Triage and AI Remediation did for the backlog. Open it from **Credits → Impact**; anyone who may view tracked reports can. The full explanation of each figure is in [Impact](impact.md).
 
+**AI run anywhere counts** (from MZ-01.01.24): the figures are the whole tenant's, every AI Triage, Auto Triage and AI Remediation in its Checkmarx One, whoever ran it. Under each figure, a line says how much went through MissionZero and how much elsewhere in Checkmarx One, and a line under the figures gives the tenant's AI actions and credits for the period, read from Checkmarx One every hour. A finding cleared or fixed with AI outside MissionZero counts once Checkmarx One's own AI record for it says so ([how](impact.md#ai-run-anywhere)).
+
 | Part | What it shows |
 | --- | --- |
 | **Period** | The last 30 or 90 days, the last 12 months, or everything since the first reading. |
@@ -1280,6 +1283,30 @@ Early features, in their own **Labs** section at the bottom of the menu (it was 
     - `AZURE_DEVOPS_TOKEN`, `AZURE_DEVOPS_ORG_URL`;
     - `BITBUCKET_TOKEN`, `BITBUCKET_USERNAME`, `BITBUCKET_WORKSPACE`, `BITBUCKET_URL`.
   - **A second (third …) connection to a host:** the same variables numbered `_2` to `_9` (`GITLAB_TOKEN_2`, `GITLAB_URL_2` …). **More connections to the same host**, at the bottom of the tab, lists them with their state.
+
+---
+
+## Labs: Value Map
+
+What the tenant's Checkmarx One has been used for since its first scan, and the value it brought (from MZ-01.01.24). It needs **Labs** and **Labs: Value Map** on the role. One compact dashboard is on top, the detail is in tabs below, and the value report is downloaded as slides. Everything is read from the tenant's own Checkmarx One and the git hosts under Settings, in the background, once someone first opens it. The whole story is in [Value Map](value-map.md).
+
+- **The findings lifecycle**, each issue once per project:
+  - **reported**;
+  - **fixed in code**: gone from the next scan with nothing like it in its place;
+  - **changed away**: gone, but the same rule in the same file, or the same vulnerability in the same package, was newly reported, so the code changed rather than being fixed;
+  - **reoccurred**: back after a fix;
+  - **open now**, and **days to fix**.
+- **Since and Branches.** **Since** sets the period: the first scan, 12 months, 90 days or 30 days. **Branches** counts primary branches only, or all branches.
+- **Usage**:
+  - scans and failed scans;
+  - projects, active and dormant;
+  - branches;
+  - integrations (where scans came from) and engines;
+  - **people onboarded**, one each (the same email in any case or with a "+tag", and a username that is an email's name part, are one person);
+  - **bots and service accounts**, apart, with their number.
+- **Contributing developers**: the unique commit authors of the repositories scanned, in the last 90 days (up to 12 months), with bots apart and merges left out. They are read from each repository's default branch the way cloc-fusion reads them, through the git connections under Settings; an Admin can name more bots (**Also bots**).
+- **Licence usage.** Both ways: by developers, and by lines of code (one developer per 15 million lines, which an Admin can change). The higher of the two is compared with the licensed number an Admin gives: **High** over 105%, **Equal** 95–105%, **Low** under 95%.
+- **Value report**: 16:9 slides in the Checkmarx summary template (cover, value at a glance, findings by month, usage, developers and licence, AI, projects, next steps), downloaded as **PowerPoint** (with each slide's points in its notes) or **PDF**.
 
 ---
 
@@ -1491,6 +1518,7 @@ How fast and how safe the version you run is. Each release is measured with 3000
 
 | Version | Requests/s, failed (3000 users, 2 vCPU) | Report opens p95 | Triage polls p95 | Tests | Dependencies (`npm audit`) | Checkmarx One scan of this code |
 | --- | --- | --- | --- | --- | --- | --- |
+| **MZ-01.01.24** | 456/s and 476/s, 0 and 1 failed (main 459/s and 469/s, 210 and 12; two pairs on a busy host) | 9.9 s and 9.9 s (main 16.5 s and 8.5 s) | 2.0 s and 901 ms (main 2.3 s and 1.3 s) | 1,295 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | **MZ-01.01.23** | 480/s and 482/s, 0 failed (main 457/s and 476/s, 83 and 0; two pairs) | 7.7 s and 8.1 s (main 15.4 s and 8.3 s) | 1.1 s and 1.3 s (main 1.8 s and 1.1 s) | 1,273 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | **MZ-01.01.22** | 483/s and 488/s, 7 and 0 failed (main 490/s and 504/s, 0; two pairs) | 10.3 s and 5.4 s (main 7.2 s and 6.1 s) | 1.1 s and 545 ms (main 623 ms and 898 ms) | 1,267 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 and this release are not scanned yet. |
 | **MZ-01.01.21** | 498/s, 0 failed (main 500/s, 0) | 4.7 s (main 5.3 s) | 275 ms (main 475 ms) | 1,265 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. This release's changes are not scanned yet. |
