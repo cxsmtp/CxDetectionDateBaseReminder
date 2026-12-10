@@ -8,6 +8,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 
 | Version | Requests/s, failed | Report opens p95 | Triage polls p95 | Tests | Dependencies | Checkmarx One |
 | --- | --- | --- | --- | --- | --- | --- |
+| MZ-01.01.23 | 480 and 482/s, 0 (main 457 and 476, 83 and 0; two pairs) | 7.7 and 8.1 s (15.4 and 8.3 s) | 1.1 and 1.3 s (1.8 and 1.1 s) | 1,273 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.22 | 483 and 488/s, 7 and 0 (main 490 and 504, 0; two pairs) | 10.3 and 5.4 s (7.2 and 6.1 s) | 1.1 s and 545 ms (623 and 898 ms) | 1,267 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 and this release are not scanned yet. |
 | MZ-01.01.21 | 498/s, 0 (main 500, 0) | 4.7 s (5.3 s) | 275 ms (475 ms) | 1,265 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. This release's changes are not scanned yet. |
 | MZ-01.01.20 | 446 and 458/s, 0 (main 446 and 462, 11 and 101; a busier host, two pairs) | 7.2 and 6.8 s (12.0 and 10.5 s) | 2.6 and 1.7 s (2.8 and 1.5 s) | 1,261 + 20 in a browser | 0 vulnerabilities | Scan 85de11ec of this code: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify in Checkmarx One; the 2 first reported judged not exploitable and hardened ([review](docs/security/mz-01.01.20-review.md)). |
@@ -108,6 +109,15 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.25 | 501/s, 0 | 6.2 s | 689 ms | 331 | 0 | Scan 0d6b0f2e: SAST 4 / 19 / 38 / 77 + 5 API; fixed in MZ-01.00.26 |
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
+
+## MZ-01.01.23 — 2026-12-10 21:17 UTC · [#145](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/145)
+
+- **A tenant's own key is no longer refused as the first tenant's.** A Quick setup (`.env`) file with the first tenant's `CX_TENANT`, loaded into another tenant, left that tenant name in its hidden Single-tenant / on-prem addresses, and it replaced the one in any key pasted there: every key, even one made in the tenant's own Checkmarx One, was refused as the first tenant's. The tenant a key names now always wins, since a key works only in the Checkmarx One tenant that made it.
+- **Addresses that are set are always shown.** Under Settings → Checkmarx One, an IAM URL, API URL or tenant that is set now shows, opened, with advanced options on or off, so nothing hidden decides where a key goes.
+- **One start file for Windows and Ubuntu: `start-mz.cmd`.** On Windows it runs as it is (typed, from PowerShell, or double-clicked), with no execution policy to change; on Ubuntu, `sh start-mz.cmd`. It uses Podman or Docker, starts Podman's machine when it is stopped, and sets the container's time zone from the machine it runs on.
+- **A start file for macOS: `start-mz.command`.** Double-clicked, it opens in Terminal (or `sh start-mz.command`); it finds Podman or Docker where their installers put them, and makes and starts Podman's machine or starts Docker Desktop.
+- **Both end with the administrator's sign-in.** Their last two lines are `Username:` and `Password:`, the generated password with the command that shows it again, until the administrator chooses their own at first sign-in.
+- **Status.** 1,273 tests pass (one is skipped when run as root and passes in CI), with 20 that drive the page in Chromium; `npm audit --omit=dev` finds nothing. Two benchmark pairs against main, 0 failed requests on the branch in both: 480 and 482 requests a second against 457 and 476, report opens 7.7 and 8.1 s at p95 against 15.4 and 8.3 s. Main's first run lost 83 requests in a 22-second stall of the host. No new Checkmarx One scan: the connector used for scans needs signing in again.
 
 ## MZ-01.01.22 — 2026-11-26 16:07 UTC · [#144](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/144)
 
