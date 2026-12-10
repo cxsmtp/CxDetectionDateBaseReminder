@@ -117,6 +117,25 @@ test('two tenants on the same Checkmarx One tenant are told so; the first one is
   assert.deepEqual((await api('GET', '/api/integration')).body.sharedWith, []);
 });
 
+test("a tenant with the first tenant's name left in its addresses still connects with its own key", async () => {
+  // As a Quick setup (.env) file with the first tenant's CX_TENANT and CX_IAM_URL leaves it (on the cloud, every tenant
+  // of a region shares one IAM host). Until MZ-01.01.23 that tenant name replaced the one in any key pasted here, so
+  // every key looked like the first tenant's and was refused.
+  const id = ids[TENANTS - 1];
+  await api('POST', '/api/me/tenant', { id });
+  const connected = await api('POST', '/api/integration/cxone', { apiKey: KEY_B, iamUrl: A, tenant: 'acme' });
+  assert.equal(connected.status, 200, connected.raw);
+  assert.equal(connected.body.connection.tenant, 'beta', 'the tenant the key names, not the one left in the addresses');
+  // The first tenant's own key is still refused here, addresses or not.
+  const refused = await api('POST', '/api/integration/cxone', { apiKey: KEY_A });
+  assert.equal(refused.status, 409, refused.raw);
+  assert.match(refused.body.error, /first tenant's Checkmarx One/);
+  // Back to its own Checkmarx One with no addresses, for the tests after this one.
+  const back = await api('POST', '/api/integration/cxone', { apiKey: KEY_B });
+  assert.equal(back.status, 200, back.raw);
+  assert.equal(back.body.connection.baseUrl, B);
+});
+
 test('after a restart, every tenant reconnects with its own stored key, to its own Checkmarx One', async () => {
   server.kill();
   await sleep(800);

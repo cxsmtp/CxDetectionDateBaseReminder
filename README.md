@@ -96,6 +96,14 @@ podman run --replace -d --name mission-zero -p 3000:3000 -v mission-zero-data:/d
 
 **Docker:** the same commands with `docker` in place of `podman`.
 
+**One file for Windows, macOS and Ubuntu: [start-mz.cmd](start-mz.cmd).** It uses Podman (or Docker when Podman is not installed), starts Podman's machine when it is stopped, pulls the latest CxMissionZero, replaces a running `mission-zero` container (its data stays in the volume), and sets the time zone from the machine it runs on, so a customer's server runs schedules and reports on its own clock. With `mission-zero.env` next to it, those settings are used too. Its last two lines are the administrator's sign-in: `Username:` (`admin@mission-zero.local` unless `ADMIN_EMAIL` sets another) and `Password:`, the generated one with the command that shows it again (`podman exec mission-zero cat /data/first-admin-password.txt`), until the administrator chooses their own at first sign-in. Nothing needs a permission changed: Windows runs a `.cmd` file as it is (no PowerShell execution policy applies), and a shell reads it as a script.
+
+```
+start-mz.cmd
+```
+
+That is in cmd; in PowerShell, `.\start-mz.cmd`; or double-click it. On Ubuntu: `sh start-mz.cmd`. On a Mac, [start-mz.command](start-mz.command) does the same and also starts Podman's machine (making it the first time) or Docker Desktop: `sh start-mz.command` in Terminal; to double-click it in Finder instead, run once `chmod +x start-mz.command; xattr -d com.apple.quarantine start-mz.command` (a downloaded file is neither runnable nor trusted until then). `sh start-mz.cmd` works on a Mac too. Before running it, `MZ_PORT`, `MZ_TZ` (for example `Asia/Dubai`), `MZ_HTTPS=off`, `MZ_NAME` and `MZ_VOLUME` change the port, the time zone, plain http, and the container's name and data volume; `MZ_DRY_RUN=1` prints the command without running it. In cmd set them with `set MZ_PORT=8443`; in PowerShell, `$env:MZ_PORT='8443'`; in a shell, `MZ_PORT=8443 sh start-mz.cmd`.
+
 **With your settings file**: fill in the [sample .env](public/sample.env), then:
 
 ```
@@ -265,6 +273,7 @@ Every release is load-tested and checked before it ships. These are the latest; 
 
 | Version | Requests/s, failed (3000 users, 2 vCPU) | Report opens p95 | Triage polls p95 | Tests | Dependencies (`npm audit`) | Checkmarx One scan of this code |
 | --- | --- | --- | --- | --- | --- | --- |
+| **MZ-01.01.23** | 480/s and 482/s, 0 failed (main 457/s and 476/s, 83 and 0; two pairs) | 7.7 s and 8.1 s (main 15.4 s and 8.3 s) | 1.1 s and 1.3 s (main 1.8 s and 1.1 s) | 1,273 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | **MZ-01.01.22** | 483/s and 488/s, 7 and 0 failed (main 490/s and 504/s, 0; two pairs) | 10.3 s and 5.4 s (main 7.2 s and 6.1 s) | 1.1 s and 545 ms (main 623 ms and 898 ms) | 1,267 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 and this release are not scanned yet. |
 | **MZ-01.01.21** | 498/s, 0 failed (main 500/s, 0) | 4.7 s (main 5.3 s) | 275 ms (main 475 ms) | 1,265 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. This release's changes are not scanned yet. |
 | **MZ-01.01.20** | 446/s and 458/s, 0 failed (main 446/s and 462/s, 11 and 101 failed; a busier host, two pairs) | 7.2 s and 6.8 s (main 12.0 s and 10.5 s) | 2.6 s and 1.7 s (main 2.8 s and 1.5 s) | 1,261 pass, and 20 in a browser | 0 vulnerabilities | Scan 85de11ec of this code: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify in Checkmarx One; the 2 first reported (low, log forging on the new branch routes) judged not exploitable and hardened ([review](docs/security/mz-01.01.20-review.md)). |

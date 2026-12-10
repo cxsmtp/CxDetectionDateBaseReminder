@@ -78,7 +78,7 @@ function setAside(dir, now) {
  * @param {{ ids(): string[], dirOf(id: string): string }} o.tenancy
  * @param {{ baseUrl?: string, iamUrl?: string, tenant?: string }} o.environment  the deployment's endpoints
  * @param {(file: string) => object} o.readSettings  a tenant's settings (its stored key decrypted)
- * @param {(key: string, overrides: object) => { tenant: string, baseUrl: string, iamUrl: string }} o.connectionOf
+ * @param {(key: string, overrides: object, options?: { typedTenantWins?: boolean }) => { tenant: string, baseUrl: string, iamUrl: string }} o.connectionOf
  * @param {{ tenant: string, iamUrl: string } | null} o.first  the first tenant's Checkmarx One (null: not connected)
  * @returns {Array<{ id, from, to, why, moved: string[], cleared: string[], folder }>}  the tenants whose data was set aside
  */
@@ -103,7 +103,8 @@ export function setAsideFirstTenantReads({ tenancy, environment, readSettings, c
         let why = '';
         // Never checked (from before MZ-01.01.21): the first tenant's endpoints took its key there.
         if (!before && pinned) {
-          const pinnedTo = connectionOf(key, { baseUrl: own.baseUrl || environment.baseUrl, iamUrl: own.iamUrl || environment.iamUrl, tenant: own.tenant || environment.tenant });
+          // As it connected then: a typed tenant (the deployment's CX_TENANT) won over the key's own until MZ-01.01.23.
+          const pinnedTo = connectionOf(key, { baseUrl: own.baseUrl || environment.baseUrl, iamUrl: own.iamUrl || environment.iamUrl, tenant: own.tenant || environment.tenant }, { typedTenantWins: true });
           if (!same(pinnedTo, connects)) [from, why] = [pinnedTo, 'endpoints'];
         }
         // Its own key is the first tenant's Checkmarx One's: everything it read came from there.
