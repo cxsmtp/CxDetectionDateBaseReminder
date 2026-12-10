@@ -246,6 +246,18 @@ http.createServer((req, res) => {
       }
       // GitHub, for REPOS=1: what each repository protects (GitHub reads need no Checkmarx One token).
       let gm0;
+      // Who committed (Labs → Value Map's contributing developers): project N's repository has commits by dev{N%4} and
+      // dev{(N+1)%4} (one of them under a "+tag" and another case), and by dependabot[bot]; within the "since" asked.
+      if ((gm0 = u.pathname.match(/^\/api\/v3\/repos\/acme\/project-(\d+)\/commits$/)) && REPOS) {
+        bump('git-commits');
+        const n = Number(gm0[1]);
+        const page = Number(u.searchParams.get('page') || 1);
+        const since = Date.parse(u.searchParams.get('since') ?? '') || 0;
+        const at = (d) => new Date(Date.now() - d * 86400000).toISOString();
+        const commit = (email, name, d, login = null) => ({ sha: `${n}-${email}-${d}`, commit: { author: { email, name, date: at(d) } }, author: login ? { login } : null });
+        const list = page > 1 ? [] : [commit(`dev${n % 4}@acme.io`, `Dev ${n % 4}`, 5), commit(`Dev${(n + 1) % 4}+ci@ACME.io`, `Dev ${(n + 1) % 4}`, 40), commit(`old${n}@acme.io`, `Old ${n}`, 200), commit('49699333+dependabot[bot]@users.noreply.github.com', 'dependabot[bot]', 3, 'dependabot[bot]')];
+        return send(200, list.filter((c) => Date.parse(c.commit.author.date) >= since));
+      }
       if ((gm0 = u.pathname.match(/^\/api\/v3\/repos\/acme\/project-(\d+)\/branches$/)) && REPOS) {
         bump('github-branches');
         return send(200, u.searchParams.get('protected') === 'true' ? protectedOf(Number(gm0[1])).map((name) => ({ name, protected: true })) : []);

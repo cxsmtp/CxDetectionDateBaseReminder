@@ -4,6 +4,7 @@
 import { initCalculator } from '../calculator/page.js';
 import { initFaeFlush } from '../fae-flush.js';
 import { initStatusBoard } from '../status-board.js';
+import { loadValueMap, wireValueMap } from './value-map.js';
 import { initConsolidated } from '../consolidated.js';
 import { initGovern } from '../govern.js';
 import { initMobile } from '../mobile.js';
@@ -42,6 +43,7 @@ export const PAGE_PERMS = {
   // Labs: each item for the roles holding Labs and its own permission (the server gives feature.<id> to them).
   beta: 'feature.codeAuthors feature.identityMatching',
   fusion: 'feature.fusionResults',
+  valuemap: 'feature.valueMap',
   // Only once its activation code has unlocked it: the server then gives feature.faeFlush to whoever may use it.
   flush: 'feature.faeFlush',
   // Labs, once their activation codes are applied, for the roles holding Labs and the item's permission; the consolidated view
@@ -135,10 +137,10 @@ const ROUTE_ALIASES = { iam: 'access', 'credit-control': 'credits' };
  * Act → Follow up → Prove, plus Set up: what each page is for, shown as the coloured label beside its title.
  * The menu groups the pages more coarsely (Act, Credits, Set up, Labs: data-group in index.html).
  */
-const STAGES = { govern: 'labs', status: 'labs', consolidated: 'labs', flush: 'labs', dashboard: 'act', automation: 'act', beta: 'labs', fusion: 'labs', reports: 'followup', credits: 'prove', fusioncredits: 'prove', impact: 'prove', audit: 'prove', calculator: 'plan', access: 'setup', settings: 'setup', logs: 'setup' };
+const STAGES = { valuemap: 'labs', govern: 'labs', status: 'labs', consolidated: 'labs', flush: 'labs', dashboard: 'act', automation: 'act', beta: 'labs', fusion: 'labs', reports: 'followup', credits: 'prove', fusioncredits: 'prove', impact: 'prove', audit: 'prove', calculator: 'plan', access: 'setup', settings: 'setup', logs: 'setup' };
 export const STAGE_LABELS = { act: 'Act', followup: 'Follow up', prove: 'Prove', govern: 'Govern', plan: 'Plan', setup: 'Set up', labs: 'Labs' };
 /** The tab group on each page (data-ptabs). */
-const PAGE_TABS = { govern: 'govern', consolidated: 'consolidated', flush: 'flush', dashboard: 'dash', automation: 'automation', credits: 'credits', fusioncredits: 'fusioncredits', impact: 'impact', audit: 'audit', access: 'access', beta: 'beta', logs: 'logs', calculator: 'calculator' };
+const PAGE_TABS = { valuemap: 'valuemap', govern: 'govern', consolidated: 'consolidated', flush: 'flush', dashboard: 'dash', automation: 'automation', credits: 'credits', fusioncredits: 'fusioncredits', impact: 'impact', audit: 'audit', access: 'access', beta: 'beta', logs: 'logs', calculator: 'calculator' };
 export const visitedPages = new Set();
 export const scrollMemory = new Map();
 
@@ -360,6 +362,7 @@ const PAGE_LOADERS = {
   reports: () => loadTrackedReports(),
   beta: () => renderBeta(),
   fusion: () => loadFusion(),
+  valuemap: () => loadValueMap(),
   flush: () => faeFlush.load(),
   status: () => statusBoard.load(),
   consolidated: () => consolidatedView.load(),
@@ -384,6 +387,7 @@ const PAGE_RELOAD = {
 const reloaderOf = (page) => PAGE_RELOAD[page] ?? PAGE_LOADERS[page];
 
 const PAGE_RETURN = {
+  valuemap: () => loadValueMap({ quiet: true }),
   flush: () => faeFlush.load({ quiet: true }),
   status: () => statusBoard.load({ quiet: true }),
   consolidated: () => consolidatedView.load({ quiet: true }),
@@ -784,6 +788,7 @@ const PAGE_TITLES = {
   audit: ['Audit', 'Every credit spent, refused or failed'],
   beta: ['Code authors', 'Labs: who wrote the code, and their email'],
   fusion: ['Fusion results', 'Labs: only what the AI engine reported, Fusion and LAST'],
+  valuemap: ['Value Map', 'Labs: usage and value since the first scan, contributing developers, licence, value report'],
   flush: ['FAE Flush', 'Labs: Findings Analysis on the backlog, for every project at once'],
   status: ['Status board', 'Labs: every project\'s last scan and results at a glance'],
   consolidated: ['Consolidated view', 'Labs: every connected tenant in one place, read only'],
@@ -891,6 +896,7 @@ function runPalette(i) {
 export function wirePagesAndPalette() {
   faeFlush = initFaeFlush({ api, $, esc: escapeHtml, toast, showError, setStatus, can, fmtDateTime, t });
   statusBoard = initStatusBoard({ api, $, toast, showError, setStatus, fmtDateTime });
+  wireValueMap();
   consolidatedView = initConsolidated({ api, $, toast, showError, setStatus, fmtDateTime });
   governPage = initGovern({ api, $, toast, showError, setStatus, fmtDateTime, t, handleAuthLoss, me: () => state.me?.user, active: () => state.page === 'govern' });
   calculator = initCalculator({ api, $, esc: escapeHtml, toast, setStatus, showError, handleAuthLoss, fmtDateTime, me: () => state.me, can, impactOn: () => Boolean(state.me?.unlocked?.impact) });

@@ -70,6 +70,7 @@ export const PERMISSIONS = [
   { id: 'labs.identityMatching', group: 'Labs', label: 'Labs: Match usernames', description: 'Turn the usernames of scan initiators on GitHub, GitLab, Azure DevOps or Bitbucket into email addresses.' },
   { id: 'labs.fusionResults', group: 'Labs', label: 'Labs: Fusion results', description: 'What Checkmarx One Fusion re-scored in the projects loaded, with triage and remediation of its results.' },
   { id: 'labs.faeFlush', group: 'Labs', label: 'Labs: FAE Flush', description: 'Findings Analysis on the backlog for the whole tenant (once its activation code is in force). Running it also needs the Checkmarx One integration.' },
+  { id: 'labs.valueMap', group: 'Labs', label: 'Labs: Value Map', description: 'What the tenant\u2019s Checkmarx One has been used for since its first scan and the value it brought: findings reported, fixed in code, changed away and reoccurred, scans, branches, integrations, people and bots, contributing developers and licence usage, and the value report as slides. Also needs Fetch findings.' },
   { id: 'labs.statusBoard', group: 'Labs', label: 'Labs: Status board', description: 'Every project\u2019s last scan and its results at a glance (once its activation code is in force). Also needs Fetch findings.' },
   { id: 'labs.consolidated', group: 'Labs', label: 'Labs: Consolidated view', description: 'Every connected tenant in one place, read only (once its activation code is in force), and only for the people an Admin also ticks under People & roles.' },
   { id: 'labs.govern', group: 'Labs', label: 'Labs: Govern', description: 'Credit governance (once its activation code is in force). What they may do there still follows the Govern permissions.' },
@@ -844,7 +845,7 @@ function migrateRolesGovern(state) {
  * permission Govern; and the role of anyone an Admin ticked for the consolidated view keeps it for them.
  */
 const ROLES_LABS = 'roles-labs';
-export const LABS_ITEM_PERMISSIONS = ['labs.codeAuthors', 'labs.identityMatching', 'labs.fusionResults', 'labs.faeFlush', 'labs.statusBoard', 'labs.consolidated', 'labs.govern'];
+export const LABS_ITEM_PERMISSIONS = ['labs.codeAuthors', 'labs.identityMatching', 'labs.fusionResults', 'labs.faeFlush', 'labs.statusBoard', 'labs.consolidated', 'labs.govern', 'labs.valueMap'];
 function migrateRolesLabs(state) {
   const ticked = new Set(state.users.filter((u) => u.consolidated === true).map((u) => u.role));
   for (const [id, role] of Object.entries(state.roles)) {

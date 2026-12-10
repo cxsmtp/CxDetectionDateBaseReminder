@@ -141,7 +141,7 @@ export function contributorsByWindow(authors, now = Date.now(), windows = WINDOW
     if (a.name) had.names.add(a.name);
     if (a.login) had.logins.add(a.login.toLowerCase());
     if (a.repo) had.repos.add(a.repo);
-    had.commits += 1;
+    had.commits += a.commits ?? 1;
     had.last = Math.max(had.last, a.at);
     byKey.set(key, had);
   }
@@ -166,7 +166,8 @@ export function contributorsByWindow(authors, now = Date.now(), windows = WINDOW
       if (p.last < since) continue;
       const row = { name: [...p.names][0] ?? [...p.logins][0] ?? [...p.emails][0] ?? '', emails: [...p.emails].sort(), logins: [...p.logins].sort(), repos: p.repos.size, commits: p.commits, lastCommitAt: new Date(p.last).toISOString() };
       // GitHub's private address ("…@users.noreply.github.com") is a person's: its login inside decides.
-      const bot = [...[...p.emails].filter((e) => !/@users\.noreply\.github\.com$/.test(e)), ...p.names, ...p.logins].some((v) => isBot({ username: v }));
+      // A "+tag" is the person's own (jane+ci@acme.com is Jane): only the address without it is looked at.
+      const bot = [...[...p.emails].filter((e) => !/@users\.noreply\.github\.com$/.test(e)).map((e) => normalEmail(e) || e), ...p.names, ...p.logins].some((v) => isBot({ username: v }));
       (bot ? botList : people).push(row);
     }
     people.sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name));
@@ -174,6 +175,22 @@ export function contributorsByWindow(authors, now = Date.now(), windows = WINDOW
     out[days] = { developers: people.length, bots: botList.length, people, botList };
   }
   return out;
+}
+
+/** Commit authors, short: one per author and repository, with their last commit and how many in the read. */
+export function compactAuthors(authors) {
+  const byPair = new Map();
+  for (const a of authors) {
+    const key = `${authorKey(a)}\u0000${a.repo ?? ''}`;
+    const had = byPair.get(key);
+    if (had) {
+      had.commits += 1;
+      had.at = Math.max(had.at, a.at);
+    } else {
+      byPair.set(key, { email: a.email, name: a.name, login: a.login, repo: a.repo ?? '', at: a.at, commits: 1 });
+    }
+  }
+  return [...byPair.values()];
 }
 
 /**

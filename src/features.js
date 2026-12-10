@@ -95,6 +95,16 @@ export const FEATURES = [
     beforeFinal: 'Keep it in Beta (budgets in Monitor) until the figures match what Checkmarx One shows for your own users and projects, and the Attribution queue is settled; then switch a first budget to Enforce and check that Restore puts everything back.',
   },
   {
+    id: 'valueMap',
+    labs: true,
+    name: 'Value Map',
+    summary: 'What the tenant\u2019s Checkmarx One has been used for since its first scan, and the value it brought: findings reported, fixed in code, changed away and reoccurred, by project and branch; scans and the integrations they came from; people onboarded (one each) and bots; contributing developers and licence usage by developers and by lines of code; and the value report as slides (PowerPoint and PDF).',
+    permission: 'findings.fetch',
+    usableWith: ['findings.fetch'],
+    whenFinal: ['It loses its Beta label; everyone who loads findings sees it (no Labs permission needed).'],
+    beforeFinal: 'Keep it in Beta until its history has been read once and the counts match what Checkmarx One shows for a few of your own projects and branches.',
+  },
+  {
     id: 'statusBoard',
     labs: true,
     name: 'Status board',

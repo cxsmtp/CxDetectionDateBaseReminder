@@ -186,6 +186,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6" /><path d="M10 3v6.5L4.6 18.2A2 2 0 0 0 6.3 21h11.4a2 2 0 0 0 1.7-2.8L14 9.5V3" /><path d="M7.5 15h9" /></svg>
             <span id="nav-beta-label">Code authors</span>
           </a>
+          <a href="#/valuemap" data-route="valuemap" class="tab" data-group="labs" data-stage="labs" data-perm="feature.valueMap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z" /><path d="M9 3v15" /><path d="M15 6v15" /></svg>
+            <span>Value Map</span>
+          </a>
           <a href="#/fusion" data-route="fusion" class="tab" data-group="labs" data-stage="labs" data-perm="feature.fusionResults">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="5" /><circle cx="16" cy="12" r="5" /></svg>
             <span>Fusion results</span>
@@ -2707,6 +2711,41 @@ BITBUCKET_TOKEN_2=…  BITBUCKET_URL_2=https://bitbucket.acme.com</pre>
           </div>
 
           <!-- ================= Fusion results (Labs) ================= -->
+          <div id="page-valuemap" class="page value-map" hidden>
+            <section class="panel vm-top">
+              <div class="vm-head">
+                <h2>Value Map <span class="badge warn" data-beta-badge="valueMap">Beta</span></h2>
+                <span class="hint">What the tenant's Checkmarx One has been used for since its first scan, and the value it brought.</span>
+                <div class="vm-controls">
+                  <label>Since <select id="vm-since"><option value="all">the first scan</option><option value="365">12 months</option><option value="90">90 days</option><option value="30">30 days</option></select></label>
+                  <label>Branches <select id="vm-branches"><option value="primary">primary</option><option value="all">all</option></select></label>
+                  <button type="button" class="sm" id="vm-refresh">Read again</button>
+                </div>
+              </div>
+              <p class="vm-progress" id="vm-progress" role="status"></p>
+              <div class="vm-dash" id="vm-dash"></div>
+              <div class="vm-charts" id="vm-charts"></div>
+            </section>
+            <section class="panel vm-detail">
+              <div class="ptabs" role="tablist" aria-label="Value Map" data-ptabs="valuemap">
+                <button type="button" role="tab" class="ptab" data-pt="lifecycle">Findings lifecycle</button>
+                <button type="button" role="tab" class="ptab" data-pt="projects">Projects</button>
+                <button type="button" role="tab" class="ptab" data-pt="branches">Scans &amp; branches</button>
+                <button type="button" role="tab" class="ptab" data-pt="integrations">Integrations</button>
+                <button type="button" role="tab" class="ptab" data-pt="people">People &amp; bots</button>
+                <button type="button" role="tab" class="ptab" data-pt="licence">Developers &amp; licence</button>
+                <button type="button" role="tab" class="ptab" data-pt="report">Value report</button>
+              </div>
+              <div class="ptpanel" data-ptpanel="valuemap:lifecycle" role="tabpanel"><div id="vm-lifecycle"></div></div>
+              <div class="ptpanel" data-ptpanel="valuemap:projects" role="tabpanel" hidden><div id="vm-projects"></div></div>
+              <div class="ptpanel" data-ptpanel="valuemap:branches" role="tabpanel" hidden><div id="vm-branches-tab"></div></div>
+              <div class="ptpanel" data-ptpanel="valuemap:integrations" role="tabpanel" hidden><div id="vm-integrations"></div></div>
+              <div class="ptpanel" data-ptpanel="valuemap:people" role="tabpanel" hidden><div id="vm-people"></div></div>
+              <div class="ptpanel" data-ptpanel="valuemap:licence" role="tabpanel" hidden><div id="vm-licence"></div></div>
+              <div class="ptpanel" data-ptpanel="valuemap:report" role="tabpanel" hidden><div id="vm-report"></div></div>
+            </section>
+          </div>
+
           <div id="page-fusion" class="page fusion" hidden>
             <section class="panel" id="beta-fusion">
               <div class="panel-head">

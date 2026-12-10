@@ -326,7 +326,32 @@ export class ValueMapStore {
       initiators: raw.initiators && typeof raw.initiators === 'object' ? raw.initiators : {},
       error: raw.error ?? '',
       lastWalkAt: raw.lastWalkAt ?? null,
+      // Lines of code of each project's last primary-branch scan: { [projectId]: { scanId, loc, at } }.
+      loc: raw.loc && typeof raw.loc === 'object' ? raw.loc : {},
+      locReadAt: raw.locReadAt ?? null,
+      // Commit authors of the repositories scanned (src/contributors.js): one per author and repository.
+      contributors: raw.contributors && typeof raw.contributors === 'object' ? raw.contributors : null,
+      // What the licence allows (an Admin's figures): contributing developers, lines of code per developer.
+      licence: raw.licence && typeof raw.licence === 'object' ? raw.licence : { licensed: 0, locPerDeveloper: 15_000_000, by: '', at: null },
     };
+  }
+
+  /** Lines of code read for projects' last primary-branch scans. */
+  setLoc(entries, now = new Date()) {
+    for (const [projectId, v] of Object.entries(entries)) if (SAFE(projectId)) this.#index.loc[projectId] = v;
+    this.#index.locReadAt = now.toISOString();
+    this.#dirtyIndex = true;
+  }
+
+  /** Commit authors read from the git hosts: [{ email, name, login, at, repo, commits }], and what could not be read. */
+  setContributors({ authors, repos, unread, errors }, now = new Date()) {
+    this.#index.contributors = { readAt: now.toISOString(), authors, repos, unread, errors: errors.slice(0, 20) };
+    this.#dirtyIndex = true;
+  }
+
+  setLicence({ licensed, locPerDeveloper }, by = '', now = new Date()) {
+    this.#index.licence = { licensed: Math.max(0, Math.round(Number(licensed) || 0)), locPerDeveloper: Math.max(1, Math.round(Number(locPerDeveloper) || 15_000_000)), by, at: now.toISOString() };
+    this.#dirtyIndex = true;
   }
 
   get started() {

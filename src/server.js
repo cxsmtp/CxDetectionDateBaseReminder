@@ -49,6 +49,8 @@ import { BrandFonts } from './brand-fonts.js';
 import { TrackedReports } from './tracked-reports.js';
 import { FindingJournal } from './finding-journal.js';
 import { AiActivity } from './ai-activity.js';
+import { ValueMapStore } from './value-map.js';
+import { registerValueMapRoutes } from './routes/value-map.js';
 import { ScanAttribution } from './scan-attribution.js';
 import { ReportFiles } from './report-files.js';
 import { ProjectionStore, ReportStore, TenantReadStore } from './projections.js';
@@ -402,6 +404,8 @@ function buildTenant({ id, dir }) {
     findingJournal: new FindingJournal({ file: path.join(dir, 'finding-journal.json') }),
     // Every AI action in the tenant's own Checkmarx One, whoever ran it: the Impact page's whole-tenant figures.
     aiActivity: new AiActivity({ file: path.join(dir, 'ai-activity.json') }),
+    // Labs → Value Map: the tenant's history since its first scan, read once someone opens it (src/value-map.js).
+    valueMap: new ValueMapStore({ dir: path.join(dir, 'value-map') }),
     scanAttribution: new ScanAttribution({ dataDir: dir }),
     // FAE Flush (Labs): the last run, project by project (src/fae-flush.js).
     faeFlush: new FaeFlushStore({ file: path.join(dir, 'fae-flush.json') }),
@@ -474,6 +478,7 @@ const projectionReports = scoped(tenancy, 'projectionReports');
 const projectionReads = scoped(tenancy, 'projectionReads');
 const findingJournal = scoped(tenancy, 'findingJournal');
 const aiActivity = scoped(tenancy, 'aiActivity');
+const valueMap = scoped(tenancy, 'valueMap');
 const reportFiles = scoped(tenancy, 'reportFiles');
 const guard = scoped(tenancy, 'guard');
 /**
@@ -1114,6 +1119,12 @@ const { impactFor, monthlyImpact } = registerImpactRoutes(app, {
   requirePermission, sendingSettings, resolveReportServer, adminActor, tenancy, productActive, resolveAutomationSession,
   // Made further down: looked up when used, never before.
   readerLook: later(() => readerLook),
+});
+
+// ---- Labs → Value Map: src/routes/value-map.js ---------------------------------------------------------------------------
+registerValueMapRoutes(app, {
+  tenancy, valueMap, knownAddresses, settingsStore, productActive, resolveAutomationSession, requireFeature,
+  requirePermission, asyncRoute, audit, adminActor, impactFor, scmHosts, githubClient, githubConfig,
 });
 
 // ---- Get help (support cases and requests): src/routes/support.js -----------------------------------------------------
@@ -1801,6 +1812,7 @@ const shutdown = async (signal) => {
     tenant.knownAddresses.flush();
     tenant.creditLedger.flush();
     tenant.findingJournal.flush();
+    tenant.valueMap.flush();
     tenant.audit.flushSync();
   }
   // Everything is on disk: back it up, and tell the administrators unless this stop was planned.
