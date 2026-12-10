@@ -2,7 +2,7 @@
 // Cx Credits Calculator's summary uses (dark header band, eyebrow, title, page number, KPI cards, footer), drawn on a
 // canvas page by page. Downloaded as a PDF (one picture a page: pdfFromJpegs) or a PowerPoint file (one picture a
 // slide, with each slide's points in its notes), both made here in the browser: nothing is sent anywhere.
-import { pdfFromJpegs } from '../calculator/slides.js';
+import { pdfFromJpegs } from './pdf-jpegs.js';
 import { zipStore } from './zip-store.js';
 
 const W = 1920;

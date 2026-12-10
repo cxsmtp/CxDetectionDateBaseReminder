@@ -4,7 +4,7 @@
 import { initCalculator } from '../calculator/page.js';
 import { initFaeFlush } from '../fae-flush.js';
 import { initStatusBoard } from '../status-board.js';
-import { loadValueMap, wireValueMap } from './value-map.js';
+import { loadValueMap } from './value-map.js';
 import { initConsolidated } from '../consolidated.js';
 import { initGovern } from '../govern.js';
 import { initMobile } from '../mobile.js';
@@ -896,7 +896,6 @@ function runPalette(i) {
 export function wirePagesAndPalette() {
   faeFlush = initFaeFlush({ api, $, esc: escapeHtml, toast, showError, setStatus, can, fmtDateTime, t });
   statusBoard = initStatusBoard({ api, $, toast, showError, setStatus, fmtDateTime });
-  wireValueMap();
   consolidatedView = initConsolidated({ api, $, toast, showError, setStatus, fmtDateTime });
   governPage = initGovern({ api, $, toast, showError, setStatus, fmtDateTime, t, handleAuthLoss, me: () => state.me?.user, active: () => state.page === 'govern' });
   calculator = initCalculator({ api, $, esc: escapeHtml, toast, setStatus, showError, handleAuthLoss, fmtDateTime, me: () => state.me, can, impactOn: () => Boolean(state.me?.unlocked?.impact) });

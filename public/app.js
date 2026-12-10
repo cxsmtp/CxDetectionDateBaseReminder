@@ -44,6 +44,7 @@ import { wireAccess } from './app/access.js';
 import { wireCreditControl, wireCreditPool, wireTakeBack } from './app/credits.js';
 import { wireImpact } from './app/impact.js';
 import { wireFusionCredits } from './app/fusion-credits.js';
+import { wireValueMap } from './app/value-map.js';
 
 wireCore();
 wireAdvancedAndFeatures();
@@ -137,6 +138,7 @@ wirePagesAndPalette();
 
 wireFusionAndAuthors();
 wireAudit();
+wireValueMap();
 wireServerConnections();
 wireAccess();
 wireTakeBack();
