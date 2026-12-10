@@ -1139,6 +1139,8 @@ Until an Admin writes them, suggestions are used by CxMissionZero alone: the Wor
 
 What AI Triage and AI Remediation did for the backlog. Open it from **Credits → Impact**; anyone who may view tracked reports can. The full explanation of each figure is in [Impact](impact.md).
 
+**AI run anywhere counts** (from MZ-01.01.24): the figures are the whole tenant's, every AI Triage, Auto Triage and AI Remediation in its Checkmarx One, whoever ran it. Under each figure, a line says how much went through MissionZero and how much elsewhere in Checkmarx One, and a line under the figures gives the tenant's AI actions and credits for the period, read from Checkmarx One every hour. A finding cleared or fixed with AI outside MissionZero counts once Checkmarx One's own AI record for it says so ([how](impact.md#ai-run-anywhere)).
+
 | Part | What it shows |
 | --- | --- |
 | **Period** | The last 30 or 90 days, the last 12 months, or everything since the first reading. |

@@ -2810,6 +2810,9 @@ body.scrolling main table tbody { pointer-events: none; }
 .impact-tile .value { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .impact-tile.hero .value { font-size: 34px; }
 .impact-tile .sub { color: var(--muted); font-size: 12px; }
+/* MissionZero's share of a whole-tenant figure, under it (from MZ-01.01.24). */
+.impact-tile .share { color: var(--muted); font-size: 11.5px; border-top: 1px dashed var(--border); margin-top: 4px; padding-top: 4px; }
+.impact-tenant { margin: 8px 0 0; }
 .impact-tile .value.good { color: var(--ok); }
 .impact-tile .value.bad { color: var(--danger); }
 .impact-chart { position: relative; width: 100%; overflow: hidden; }

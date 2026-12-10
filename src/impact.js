@@ -1,6 +1,8 @@
 /**
  * What AI Triage and AI Remediation did for the backlog, worked out from the
- * finding journal (src/finding-journal.js) and the credit ledger: hours saved,
+ * finding journal (src/finding-journal.js), the credit ledger and, from MZ-01.01.24,
+ * the tenant's own record of AI actions in Checkmarx One (src/ai-activity.js), so AI
+ * run anywhere counts, not only through MissionZero: hours saved,
  * findings shown not exploitable, time to fix (AI-assisted against manual,
  * over the same weeks), and the security debt week by week.
  *
@@ -49,15 +51,18 @@ export function resultsOf(journal, ledger) {
     const key = `${row.p}|${row.u ?? `r:${row.r}`}`;
     let unit = units.get(key);
     if (!unit) {
-      unit = { projectId: row.p, projectName: row.n ?? '', severity: row.s, detected: null, rows: [], triaged: triagedByUnit.get(key) ?? null, remediated: null };
+      unit = { projectId: row.p, projectName: row.n ?? '', severity: row.s, detected: null, rows: [], triaged: triagedByUnit.get(key) ?? null, remediated: null, mzTriaged: triagedByUnit.get(key) ?? null, mzRemediated: null };
       units.set(key, unit);
     }
     unit.rows.push(row);
     if (row.n) unit.projectName = row.n;
     if ((SEVERITY_WEIGHTS[row.s] ?? 0) > (SEVERITY_WEIGHTS[unit.severity] ?? 0)) unit.severity = row.s;
     unit.detected = earlier(unit.detected, row.d ? `${row.d}T00:00:00.000Z` : row.o);
-    unit.triaged = earlier(unit.triaged, triagedByRisk.get(`${row.p}|${row.r}`));
-    unit.remediated = earlier(unit.remediated, remediatedByRisk.get(`${row.p}|${row.r}`));
+    unit.mzTriaged = earlier(unit.mzTriaged, triagedByRisk.get(`${row.p}|${row.r}`));
+    unit.mzRemediated = earlier(unit.mzRemediated, remediatedByRisk.get(`${row.p}|${row.r}`));
+    // AI run anywhere counts (from MZ-01.01.24): Checkmarx One's own AI records, looked up once per closed finding.
+    unit.triaged = earlier(earlier(unit.triaged, unit.mzTriaged), row.t);
+    unit.remediated = earlier(earlier(unit.remediated, unit.mzRemediated), row.m);
   }
   for (const unit of units.values()) {
     unit.firstSeen = unit.rows.reduce((t, r) => earlier(t, r.o), null);
@@ -67,6 +72,8 @@ export function resultsOf(journal, ledger) {
     unit.how = open ? null : unit.rows.some((r) => r.g) ? 'fixed' : 'notExploitable';
     unit.aiFixed = unit.how === 'fixed' && Boolean(unit.remediated) && unit.remediated <= unit.closed;
     unit.aiNoise = unit.how === 'notExploitable' && Boolean(unit.triaged) && unit.triaged <= unit.closed;
+    // Through MissionZero, or elsewhere (Checkmarx One itself, a pipeline, another tool).
+    unit.viaMz = unit.aiFixed ? Boolean(unit.mzRemediated && unit.mzRemediated <= unit.closed) : unit.aiNoise ? Boolean(unit.mzTriaged && unit.mzTriaged <= unit.closed) : false;
   }
   return [...units.values()];
 }
@@ -89,7 +96,7 @@ function debtAt(units, at) {
  * Everything the Impact page shows, for `from` (inclusive) to `to` (exclusive), ISO times.
  * `settings`: minutes per manual triage and fix, hourly rate and price per credit (0 = not set).
  */
-export function computeImpact({ journal, ledger, settings = {}, from, to, now = new Date() }) {
+export function computeImpact({ journal, ledger, settings = {}, from, to, now = new Date(), tenant = null }) {
   const s = { ...IMPACT_DEFAULTS, ...settings };
   const nowIso = now.toISOString();
   const end = to && to < nowIso ? to : nowIso;
@@ -113,12 +120,22 @@ export function computeImpact({ journal, ledger, settings = {}, from, to, now = 
   const noise = closedNow.filter((u) => u.aiNoise);
   const triagedNow = units.filter((u) => inPeriod(u.triaged));
 
+  // The whole tenant (src/ai-activity.js): every AI Triage and Auto Triage in its Checkmarx One, whoever ran it.
+  // Without its record yet, what went through MissionZero.
+  const tenantTriage = tenant ? (tenant.actions?.triage?.count ?? 0) + (tenant.actions?.auto_triage?.count ?? 0) : null;
+  const triageCount = tenant ? Math.max(tenantTriage, credits.triage) : credits.triage;
   const hours = {
-    triage: round1((credits.triage * s.triageMinutes) / 60),
+    triage: round1((triageCount * s.triageMinutes) / 60),
     fix: round1((aiFixed.length * s.fixMinutes) / 60),
   };
   hours.total = round1(hours.triage + hours.fix);
-  const creditsTotal = credits.triage + credits.remediation;
+  const mzCredits = credits.triage + credits.remediation;
+  const creditsTotal = tenant ? Math.max(tenant.credits ?? 0, mzCredits) : mzCredits;
+  // MissionZero's share of each figure; the rest was AI run elsewhere in the tenant's Checkmarx One.
+  const noiseMz = noise.filter((u) => u.viaMz).length;
+  const fixedMz = aiFixed.filter((u) => u.viaMz).length;
+  const hoursMz = round1((credits.triage * s.triageMinutes + fixedMz * s.fixMinutes) / 60);
+  const share = (total, mz) => ({ mz, elsewhere: Math.max(0, round1(total - mz)) });
   const value = s.hourlyRate > 0 ? money(hours.total * s.hourlyRate) : null;
   const cost = s.creditPrice > 0 ? money(creditsTotal * s.creditPrice) : null;
   const closedByAi = aiFixed.length + noise.length;
@@ -165,6 +182,8 @@ export function computeImpact({ journal, ledger, settings = {}, from, to, now = 
     if (u.projectName) p.projectName = u.projectName;
     return p;
   };
+  // Every project with AI actions in the tenant, read or not here: its triage and credits as Checkmarx One counts them.
+  for (const [projectId, t] of Object.entries(tenant?.projects ?? {})) row({ projectId, projectName: t.name ?? '' });
   for (const u of units) {
     if (!u.closed) row(u).open += 1;
     if (inPeriod(u.triaged)) row(u).aiTriaged += 1;
@@ -177,6 +196,12 @@ export function computeImpact({ journal, ledger, settings = {}, from, to, now = 
       row(u).manualFixed += 1;
       row(u).manualDays.push(days(u));
     }
+  }
+  for (const p of projects.values()) {
+    const t = tenant?.projects?.[p.projectId];
+    if (!t) continue;
+    p.aiTriaged = Math.max(p.aiTriaged, t.triage ?? 0);
+    p.credits = Math.max(p.credits, t.credits ?? 0);
   }
   const byProject = [...projects.values()]
     .map(({ aiDays, manualDays, ...p }) => ({
@@ -193,8 +218,30 @@ export function computeImpact({ journal, ledger, settings = {}, from, to, now = 
     since,
     partial: Boolean(since && since > from),
     settings: s,
-    credits: { ...credits, total: creditsTotal },
+    credits: { ...credits, total: creditsTotal, mz: mzCredits },
     hours,
+    // The whole tenant's AI actions in Checkmarx One for the period (null: not read yet), and MissionZero's share.
+    tenant: tenant
+      ? {
+          readAt: tenant.readAt ?? null,
+          window: tenant.window ?? null,
+          monthsBefore: tenant.monthsBefore ?? 0,
+          firstMonth: tenant.firstMonth ?? null,
+          month: tenant.month ?? null,
+          triage: tenant.actions?.triage?.count ?? 0,
+          autoTriage: tenant.actions?.auto_triage?.count ?? 0,
+          remediation: tenant.actions?.remediation?.count ?? 0,
+          credits: tenant.credits ?? 0,
+          projectsMissing: Boolean(tenant.projectsMissing),
+        }
+      : null,
+    share: {
+      hours: share(hours.total, hoursMz),
+      noise: share(noise.length, noiseMz),
+      fixed: share(aiFixed.length, fixedMz),
+      credits: share(creditsTotal, mzCredits),
+      triage: share(triageCount, credits.triage),
+    },
     money: { value, cost, net: value !== null && cost !== null ? money(value - cost) : null, currency: s.currency },
     noiseRemoved: noise.length,
     aiTriaged: triagedNow.length,

@@ -48,6 +48,7 @@ import { acknowledgeStart } from './updates/companion.js';
 import { BrandFonts } from './brand-fonts.js';
 import { TrackedReports } from './tracked-reports.js';
 import { FindingJournal } from './finding-journal.js';
+import { AiActivity } from './ai-activity.js';
 import { ScanAttribution } from './scan-attribution.js';
 import { ReportFiles } from './report-files.js';
 import { ProjectionStore, ReportStore, TenantReadStore } from './projections.js';
@@ -399,6 +400,8 @@ function buildTenant({ id, dir }) {
     knownAddresses: new KnownAddresses({ file: path.join(dir, 'known-initiators.json') }),
     // When each finding was first seen open and when it closed: the Impact page (src/impact.js).
     findingJournal: new FindingJournal({ file: path.join(dir, 'finding-journal.json') }),
+    // Every AI action in the tenant's own Checkmarx One, whoever ran it: the Impact page's whole-tenant figures.
+    aiActivity: new AiActivity({ file: path.join(dir, 'ai-activity.json') }),
     scanAttribution: new ScanAttribution({ dataDir: dir }),
     // FAE Flush (Labs): the last run, project by project (src/fae-flush.js).
     faeFlush: new FaeFlushStore({ file: path.join(dir, 'fae-flush.json') }),
@@ -470,6 +473,7 @@ const projections = scoped(tenancy, 'projections');
 const projectionReports = scoped(tenancy, 'projectionReports');
 const projectionReads = scoped(tenancy, 'projectionReads');
 const findingJournal = scoped(tenancy, 'findingJournal');
+const aiActivity = scoped(tenancy, 'aiActivity');
 const reportFiles = scoped(tenancy, 'reportFiles');
 const guard = scoped(tenancy, 'guard');
 /**
@@ -1106,8 +1110,8 @@ const { fusionHeld } = registerFusionCreditRoutes(app, {
 
 // ---- The Impact page and its monthly summary: src/routes/impact.js -----------------------------------------------------
 const { impactFor, monthlyImpact } = registerImpactRoutes(app, {
-  settingsStore, creditLedger, findingJournal, audit, terms, automationState, asyncRoute, brandingNow, can,
-  requirePermission, sendingSettings, resolveReportServer, adminActor,
+  settingsStore, creditLedger, findingJournal, aiActivity, audit, terms, automationState, asyncRoute, brandingNow, can,
+  requirePermission, sendingSettings, resolveReportServer, adminActor, tenancy, productActive, resolveAutomationSession,
   // Made further down: looked up when used, never before.
   readerLook: later(() => readerLook),
 });
