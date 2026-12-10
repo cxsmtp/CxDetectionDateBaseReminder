@@ -1,0 +1,137 @@
+// Labs → Value Map (src/value-map.js, src/contributors.js): following each result from scan to scan (fixed in code,
+// changed away, reoccurred), people one each with bots apart, and licence usage by developers and by lines of code.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { ValueMapStore, compareScans, isBot, mergePeople, normalEmail, originOfScan, resultsOfScan, valueMapView } from '../src/value-map.js';
+import { authorKey, contributorsByWindow, licenceUsage } from '../src/contributors.js';
+
+const sast = (sim, query, file, severity = 'HIGH') => ({ type: 'sast', similarityId: sim, severity, data: { queryName: query, nodes: [{ fileName: 'src/in.js' }, { fileName: file }] } });
+const sca = (sim, cve, pkg) => ({ type: 'sca', similarityId: sim, id: cve, severity: 'MEDIUM', data: { packageIdentifier: pkg } });
+
+test('fixed in code, changed away and reoccurred, from one scan to the next', () => {
+  const scan1 = resultsOfScan([sast('1', 'SQL_Injection', 'db.js'), sast('2', 'XSS', 'view.js'), sast('3', 'XSS', 'list.js'), sca('9', 'CVE-1', 'Npm-lodash-4.17.15')]);
+  // 1 fixed; 2's code moved, so Checkmarx One reports it as 4 (same rule, same file); 3 stays; lodash upgraded to a
+  // version with the same vulnerability (changed away), and a new XSS appears in another file (reported).
+  const scan2 = resultsOfScan([sast('3', 'XSS', 'list.js'), sast('4', 'XSS', 'view.js'), sast('5', 'XSS', 'other.js'), sca('10', 'CVE-1', 'Npm-lodash-4.17.20')]);
+  const a = compareScans(scan1, scan2, { engines: ['sast', 'sca'], at: '2026-02-01' });
+  const keyOf = (rows) => [...resultsOfScan(rows).keys()][0];
+  assert.deepEqual(a.fixed, [keyOf([sast('1', 'SQL_Injection', 'db.js')])]);
+  assert.equal(a.changedAway.length, 2, 'XSS in view.js and lodash: the same issues under new identities');
+  assert.deepEqual(a.reported, [keyOf([sast('5', 'XSS', 'other.js')])]);
+  assert.deepEqual(a.reoccurred, []);
+  // The SQL injection comes back: reoccurred, not newly reported.
+  const scan3 = resultsOfScan([sast('1', 'SQL_Injection', 'db.js'), sast('3', 'XSS', 'list.js'), sast('4', 'XSS', 'view.js'), sast('5', 'XSS', 'other.js'), sca('10', 'CVE-1', 'Npm-lodash-4.17.20')]);
+  const b = compareScans(a.next, scan3, { engines: ['sast', 'sca'], everFixed: new Set(a.fixed) });
+  assert.deepEqual(b.reoccurred, a.fixed);
+  assert.deepEqual(b.reported, []);
+  // SCA did not run: its results are carried over, never "fixed".
+  const c = compareScans(b.next, resultsOfScan([sast('3', 'XSS', 'list.js'), sast('4', 'XSS', 'view.js'), sast('5', 'XSS', 'other.js'), sast('1', 'SQL_Injection', 'db.js')]), { engines: ['sast'] });
+  assert.deepEqual(c.fixed, []);
+  assert.equal(c.next.size, 5);
+});
+
+test('bots and service accounts are told from people', () => {
+  for (const name of ['dependabot[bot]', 'github-actions', 'svc-scanner', 'jenkins', 'ci-build', 'service-account-ast-app', 'noreply@acme.com', 'renovate-bot', '5f0c1a2b-1111-2222-3333-444455556666']) assert.ok(isBot({ username: name }), name);
+  for (const name of ['jane.doe', 'jdoe@acme.com', 'Builder Smith'.replace('Builder', 'Bob')]) assert.ok(!isBot({ username: name }), name);
+});
+
+test('people one each: email in any case, "+tags", username to email; bots apart', () => {
+  assert.equal(normalEmail('John.Doe+ci@ACME.com'), 'john.doe@acme.com');
+  const { people, bots } = mergePeople({
+    users: [{ username: 'jdoe', email: 'John.Doe@acme.com', firstName: 'John', lastName: 'Doe', createdAt: '2025-01-01' }, { username: 'asmith', email: 'asmith@acme.com' }],
+    initiators: {
+      'john.doe@acme.com': { first: '2025-02-01', last: '2026-01-01', scans: 40, origins: { CLI: 40 } },
+      'john.doe+ci@acme.com': { first: '2025-03-01', last: '2025-04-01', scans: 2, origins: { GitHub: 2 } },
+      jdoe: { first: '2025-01-15', last: '2025-01-20', scans: 1, origins: { Webapp: 1 } },
+      asmith: { first: '2025-05-01', last: '2025-05-02', scans: 3, origins: { Webapp: 3 } },
+      'dependabot[bot]': { first: '2025-06-01', last: '2026-01-01', scans: 90, origins: { GitHub: 90 } },
+      'service-account-ast-app': { first: '2025-01-01', last: '2026-01-01', scans: 300, origins: { Jenkins: 300 } },
+    },
+  });
+  assert.equal(people.length, 2, `John Doe and A. Smith: ${JSON.stringify(people.map((p) => p.name))}`);
+  const john = people.find((p) => p.emails.includes('john.doe@acme.com'));
+  assert.equal(john.scans, 43);
+  assert.equal(john.first, '2025-01-01');
+  assert.deepEqual(john.origins, { CLI: 40, GitHub: 2, Webapp: 1 });
+  assert.equal(bots.length, 2);
+  assert.equal(bots[0].scans, 300);
+});
+
+test('where a scan came from', () => {
+  assert.equal(originOfScan({ sourceOrigin: 'Jenkins' }), 'Jenkins');
+  assert.equal(originOfScan({ userAgent: 'ast-cli/2.3.1' }), 'CLI');
+  assert.equal(originOfScan({ sourceType: 'zip' }), 'Zip');
+  assert.equal(originOfScan({}), 'Unknown');
+});
+
+test('the history is walked oldest first, primary branches first, and kept', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'value-map-'));
+  const store = new ValueMapStore({ dir });
+  store.start(new Date('2026-01-01T00:00:00Z'));
+  store.setProjects([{ id: 'p1', name: 'Payments', mainBranch: 'main', repoUrl: 'https://github.com/acme/pay' }]);
+  store.addScans('p1', [
+    { id: 's1', branch: 'main', createdAt: '2025-01-01T00:00:00Z', status: 'Completed', engines: ['sast'], sourceOrigin: 'GitHub', initiator: 'jdoe' },
+    { id: 's2', branch: 'main', createdAt: '2025-02-01T00:00:00Z', status: 'Completed', engines: ['sast'], sourceOrigin: 'GitHub', initiator: 'dependabot[bot]' },
+    { id: 'f1', branch: 'feature/x', createdAt: '2024-12-01T00:00:00Z', status: 'Completed', engines: ['sast'], sourceOrigin: 'CLI', initiator: 'jdoe' },
+    { id: 'x1', branch: 'main', createdAt: '2025-03-01T00:00:00Z', status: 'Failed', engines: ['sast'], sourceOrigin: 'GitHub' },
+  ]);
+  // The primary branch first, even though the feature branch's scan is older.
+  let next = store.nextScan();
+  assert.equal(next.scan.id, 's1');
+  store.walk('p1', next.branch, next.scan, [sast('1', 'SQLi', 'db.js', 'CRITICAL'), sast('2', 'XSS', 'v.js')]);
+  next = store.nextScan();
+  assert.equal(next.scan.id, 's2');
+  store.walk('p1', next.branch, next.scan, [sast('2', 'XSS', 'v.js')]);
+  next = store.nextScan();
+  assert.equal(next.scan.id, 'f1');
+  store.walk('p1', next.branch, next.scan, [sast('1', 'SQLi', 'db.js', 'CRITICAL')]);
+  assert.equal(store.nextScan(), null);
+  store.flush();
+
+  const again = new ValueMapStore({ dir });
+  const view = valueMapView(again, { now: new Date('2026-01-01T00:00:00Z') });
+  assert.equal(view.dashboard.reported, 2);
+  assert.equal(view.dashboard.fixed, 1);
+  assert.equal(view.dashboard.avgFixDays, 31);
+  assert.equal(view.dashboard.open, 1);
+  assert.deepEqual(view.dashboard.openBy, { HIGH: 1 });
+  assert.equal(view.dashboard.scans, 4);
+  assert.equal(view.dashboard.failedScans, 1);
+  assert.equal(view.progress.walked, 3);
+  assert.ok(view.progress.done);
+  // All branches: the SQL injection found on the feature branch is the same issue, counted once in the project.
+  assert.equal(valueMapView(again, { branches: 'all' }).dashboard.reported, 2);
+  assert.deepEqual(view.integrations.map((i) => [i.origin, i.scans]), [['GitHub', 3], ['CLI', 1]]);
+});
+
+test('contributing developers in 90 days or 12 months, one each, bots apart', () => {
+  const now = Date.parse('2026-12-01T00:00:00Z');
+  const ago = (d) => now - d * 86_400_000;
+  const authors = [
+    { email: 'Jane@acme.com', name: 'Jane', at: ago(10), repo: 'a' },
+    { email: 'jane+work@acme.com', name: 'Jane D', at: ago(20), repo: 'b' },
+    { email: '12345+jdoe@users.noreply.github.com', name: 'J Doe', at: ago(30), repo: 'a' },
+    { email: 'jdoe@acme.com', name: 'John', at: ago(200), repo: 'c' },
+    { email: 'old@acme.com', name: 'Old', at: ago(300), repo: 'c' },
+    { email: '49699333+dependabot[bot]@users.noreply.github.com', name: 'dependabot[bot]', at: ago(5), repo: 'a' },
+  ];
+  assert.equal(authorKey(authors[2]), 'u:jdoe');
+  const w = contributorsByWindow(authors, now);
+  assert.equal(w[90].developers, 2, 'Jane (two addresses) and jdoe');
+  assert.equal(w[90].bots, 1);
+  assert.equal(w[365].developers, 3, 'and Old; jdoe and jdoe@acme.com are one person');
+});
+
+test('licence usage by developers and by lines of code (one developer per 15M lines)', () => {
+  assert.deepEqual(
+    licenceUsage({ developers: 80, loc: 2_000_000_000, licensed: 100 }),
+    { developers: 80, loc: 2_000_000_000, locPerDeveloper: 15_000_000, byLoc: 134, extra: 54, counted: 134, licensed: 100, pct: 134, byDevPct: 80, byLocPct: 134, state: 'high' },
+  );
+  assert.equal(licenceUsage({ developers: 98, loc: 100_000, licensed: 100 }).state, 'equal');
+  assert.equal(licenceUsage({ developers: 50, loc: 100_000, licensed: 100 }).state, 'low');
+  assert.equal(licenceUsage({ developers: 50, loc: 100_000 }).state, null);
+});
