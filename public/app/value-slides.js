@@ -14,6 +14,7 @@ const SEV_COLOURS = { CRITICAL: '#8b1d1d', HIGH: '#c2362b', MEDIUM: '#d98a1c', L
 
 const n0 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('en', { maximumFractionDigits: 0 }));
 const n1 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('en', { maximumFractionDigits: 1 }));
+const many = (n, one, more = `${one}s`) => `${n0(n)} ${Number(n) === 1 ? one : more}`;
 const pct = (v) => (v === null || v === undefined ? '—' : `${n1(v)}%`);
 const font = (size, weight = 400) => `${weight} ${size}px ${FONT}`;
 
@@ -222,8 +223,8 @@ export function slidePoints(id, v) {
     case 'licence':
       return u?.known
         ? [
-            `${n0(u.developers)} contributing developers in the last ${v.usage.days} days (unique commit authors of the repositories scanned; ${n0(v.usage.bots)} bots apart).`,
-            `${n0(u.loc)} lines of code scanned: ${n0(u.byLoc)} developers at ${n0(u.locPerDeveloper)} lines each${u.extra ? `, ${n0(u.extra)} more than the developers` : ''}.`,
+            `${many(u.developers, 'contributing developer')} in the last ${v.usage.days} days (unique commit authors of the repositories scanned; ${many(v.usage.bots, 'bot')} apart).`,
+            `${n0(u.loc)} lines of code scanned: ${many(u.byLoc, 'developer')} at ${n0(u.locPerDeveloper)} lines each${u.extra ? `, ${n0(u.extra)} more than the developers` : ''}.`,
             u.licensed ? `${n0(u.counted)} counted against ${n0(u.licensed)} licensed: ${pct(u.pct)} (${u.state}).` : 'Give the licensed number of contributing developers to compare.',
           ]
         : ['Contributing developers are read from the git hosts connected under Settings once the history has been read.'];
@@ -299,7 +300,7 @@ function drawSlide(ctx, id, v, meta) {
     const u = v.usage?.licence ?? {};
     const tone = u.state === 'high' ? 'bad' : u.state === 'low' ? 'warn' : u.state === 'equal' ? 'ok' : '';
     grid(ctx, [
-      { label: `Contributing developers, ${v.usage?.days ?? 90} days`, value: u.known ? n0(u.developers) : '—', note: `${n0(v.usage?.bots)} bots apart`, key: true },
+      { label: `Contributing developers, ${v.usage?.days ?? 90} days`, value: u.known ? n0(u.developers) : '—', note: `${many(v.usage?.bots ?? 0, 'bot')} apart`, key: true },
       { label: 'By lines of code', value: n0(u.byLoc), note: `${n0(u.loc)} lines at ${n0(u.locPerDeveloper)} each` },
       { label: 'Counted (the higher)', value: n0(u.counted), note: u.extra ? `${n0(u.extra)} more for the code` : 'the developers cover the code' },
       { label: 'Licensed', value: u.licensed ? n0(u.licensed) : '—', note: 'contributing developers' },

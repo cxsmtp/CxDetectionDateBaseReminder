@@ -535,6 +535,7 @@ A feature starts in Beta: in Labs, only the roles holding **See Labs** and its o
 | **Fusion results** | Everyone who loads findings sees **Labs → Fusion results**, with its own line to load Fusion's results, and the Workbench's **Fusion** column. |
 | **FAE Flush** | It moves out of Labs to the top of **Act** (FAE Flush, Workbench, Automation, Dashboard); the Workbench stays the home page. Anyone who manages the Checkmarx One integration can run it. |
 | **Govern** | It moves out of Labs to the **Credits** group of the menu, after Audit. Everyone holding a Govern permission uses it, without a Labs permission. |
+| **Value Map** | It loses its Beta label; everyone who loads findings sees **Labs → Value Map**, without a Labs permission. |
 
 **Cx Credits Calculator** (from MZ-01.01.13), at the end of the same page, turns the calculator on and says where it is. The calculator runs on its own, at an address of its own and with its own sign-in; CxMissionZero only sends people there. It is **off** on a new server: the menu has no calculator. To turn it on, type **The calculator's address** (such as `http://server:8333/`; it must start with `http://` or `https://`), tick **Show Cx Credits Calculator in the menu and open it at this address** and **Save**. From then on **Cx Credits Calculator** is in the menu (group **Credits**) for the roles that may use the calculator, and opens that address in a new tab; `/calculator` on this server, typed or kept as a bookmark, leads there too. Untick it and save to take it out of the menu again; the address is kept for the next time. Who may open the calculator is decided there, by its own sign-in. Only an Admin can change it, and each change is in the audit log. *Before MZ-01.01.13* the calculator was a page inside CxMissionZero. That built-in calculator is now muted: nothing it saved is deleted, and a server started with `CALCULATOR_BUILTIN=on` has it as before (see [Cx Credits Calculator](#cx-credits-calculator)).
 
@@ -1282,6 +1283,30 @@ Early features, in their own **Labs** section at the bottom of the menu (it was 
     - `AZURE_DEVOPS_TOKEN`, `AZURE_DEVOPS_ORG_URL`;
     - `BITBUCKET_TOKEN`, `BITBUCKET_USERNAME`, `BITBUCKET_WORKSPACE`, `BITBUCKET_URL`.
   - **A second (third …) connection to a host:** the same variables numbered `_2` to `_9` (`GITLAB_TOKEN_2`, `GITLAB_URL_2` …). **More connections to the same host**, at the bottom of the tab, lists them with their state.
+
+---
+
+## Labs: Value Map
+
+What the tenant's Checkmarx One has been used for since its first scan, and the value it brought (from MZ-01.01.24). It needs **Labs** and **Labs: Value Map** on the role. One compact dashboard is on top, the detail is in tabs below, and the value report is downloaded as slides. Everything is read from the tenant's own Checkmarx One and the git hosts under Settings, in the background, once someone first opens it. The whole story is in [Value Map](value-map.md).
+
+- **The findings lifecycle**, each issue once per project:
+  - **reported**;
+  - **fixed in code**: gone from the next scan with nothing like it in its place;
+  - **changed away**: gone, but the same rule in the same file, or the same vulnerability in the same package, was newly reported, so the code changed rather than being fixed;
+  - **reoccurred**: back after a fix;
+  - **open now**, and **days to fix**.
+- **Since and Branches.** **Since** sets the period: the first scan, 12 months, 90 days or 30 days. **Branches** counts primary branches only, or all branches.
+- **Usage**:
+  - scans and failed scans;
+  - projects, active and dormant;
+  - branches;
+  - integrations (where scans came from) and engines;
+  - **people onboarded**, one each (the same email in any case or with a "+tag", and a username that is an email's name part, are one person);
+  - **bots and service accounts**, apart, with their number.
+- **Contributing developers**: unique commit authors of the repositories scanned in the last 90 days (up to 12 months), with bots apart.
+- **Licence usage.** Both ways: by developers, and by lines of code (one developer per 15 million lines, which an Admin can change). The higher of the two is compared with the licensed number an Admin gives: **High** over 105%, **Equal** 95–105%, **Low** under 95%.
+- **Value report**: 16:9 slides in the Checkmarx summary template (cover, value at a glance, findings by month, usage, developers and licence, AI, projects, next steps), downloaded as **PowerPoint** (with each slide's points in its notes) or **PDF**.
 
 ---
 

@@ -9,6 +9,7 @@ import { SLIDES, drawValueSlides, valuePdf, valuePptx } from './value-slides.js'
 const vm = { data: null, timer: null, previews: [] };
 const n0 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 }));
 const n1 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 }));
+const many = (n, one, more = `${one}s`) => `${n0(n)} ${Number(n) === 1 ? one : more}`;
 const pct = (v) => (v === null || v === undefined ? '—' : `${n1(v)}%`);
 const day = (iso) => (iso ? String(iso).slice(0, 10) : '—');
 const SEV = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'];
@@ -57,8 +58,8 @@ function render() {
     fig('Branches', n0(d.branches), ''),
     fig('Integrations', n0(d.integrations), d.topIntegration ? `most: ${escapeHtml(d.topIntegration)}` : ''),
     fig('People onboarded', n0(d.people), `${n0(d.peopleThisMonth)} this month`),
-    fig('Bots', n0(d.bots), `${n0(d.botScans)} scans`, '', 'Bots, pipelines and service accounts that start scans, counted apart from people.'),
-    fig(`Contributing developers (${v.usage?.days ?? 90} d)`, u.known ? n0(u.developers) : '—', u.known ? `${n0(v.usage.bots)} bots apart` : 'from the git hosts'),
+    fig('Bots', n0(d.bots + (v.usage?.bots ?? 0)), `${n0(d.bots)} start scans · ${n0(v.usage?.bots ?? 0)} commit`, '', 'Bots, pipelines and service accounts, counted apart from people: those that start scans, and those that commit to the repositories scanned.'),
+    fig(`Contributing developers (${v.usage?.days ?? 90} d)`, u.known ? n0(u.developers) : '—', u.known ? `${many(v.usage.bots, 'bot')} apart` : 'from the git hosts'),
     fig('Licence usage', pct(u.pct), u.state ? `${u.state.toUpperCase()} · ${n0(u.counted)} of ${n0(u.licensed)}` : 'licence not given', usageTone),
     fig('AI hours saved', d.ai ? n1(d.ai.hours) : '—', d.ai ? `${n0(d.ai.noiseRemoved)} cleared · ${n0(d.ai.aiFixed)} fixed` : ''),
   ].join('');
