@@ -304,6 +304,9 @@ const statusOf = (scan) => {
 // The store: the tenant's history, as far as it has been read
 // ---------------------------------------------------------------------------
 
+const READING_LOG = 'reading.log';
+const READING_LOG_OLD = 'reading.1.log';
+const LOG_BYTES = 5 * 1024 * 1024;
 /** Snapshots kept: about six weeks at one an hour (each is a few hundred bytes). */
 const SNAPSHOTS_KEPT = 1000;
 const SNAPSHOT_EVERY_MS = 3_600_000;
@@ -340,6 +343,8 @@ export class ValueMapStore {
       samples: Array.isArray(raw.samples) ? raw.samples.slice(-200) : [],
       // The figures, timestamped, each time the whole history had been read: { at, walked, scans, primary, all, usage }.
       snapshots: Array.isArray(raw.snapshots) ? raw.snapshots.slice(-SNAPSHOTS_KEPT) : [],
+      // Scans whose results Checkmarx One would not give after three tries: counted as read, kept apart, the last few named.
+      setAside: raw.setAside && typeof raw.setAside === 'object' ? raw.setAside : { count: 0, last: [] },
       // Lines of code of each project's last primary-branch scan: { [projectId]: { scanId, loc, at } }.
       loc: raw.loc && typeof raw.loc === 'object' ? raw.loc : {},
       locReadAt: raw.locReadAt ?? null,
@@ -589,6 +594,34 @@ export class ValueMapStore {
     this.#dirtyProjects.add(projectId);
   }
 
+  /**
+   * The reading log, for tracing what was read and when: one JSON line per event (a scan read, a failure, a scan set
+   * aside, a round, a snapshot), in value-map/reading.log. Over 5 MB it moves to reading.1.log, the one before goes.
+   */
+  log(event, fields = {}) {
+    if (!this.#dir) return;
+    try {
+      fs.mkdirSync(this.#dir, { recursive: true, mode: 0o700 });
+      const file = path.join(this.#dir, READING_LOG);
+      if ((fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0) > LOG_BYTES) fs.renameSync(file, path.join(this.#dir, READING_LOG_OLD));
+      fs.appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), event, ...fields })}\n`, { mode: 0o600 });
+    } catch (error) {
+      console.warn(`[value map] could not write its log: ${error.message}`);
+    }
+  }
+
+  /** The reading log, oldest first (the earlier file, then the current one): text, one JSON line per event. */
+  readLog() {
+    if (!this.#dir) return '';
+    return [READING_LOG_OLD, READING_LOG].map((f) => {
+      try {
+        return fs.readFileSync(path.join(this.#dir, f), 'utf8');
+      } catch {
+        return '';
+      }
+    }).join('');
+  }
+
   /** The figures kept each time the history had been read, oldest first. */
   get snapshots() {
     return this.#index.snapshots ?? [];
@@ -609,9 +642,23 @@ export class ValueMapStore {
     if (last && (!changed || now - Date.parse(last.at) < SNAPSHOT_EVERY_MS)) return null;
     const snap = { at: new Date(now).toISOString(), walked: p.walked, scans: p.scans, projects, ...take() };
     list.push(snap);
+    this.log('snapshot kept', { walked: snap.walked, scans: snap.scans, projects: snap.projects, reported: snap.primary?.reported ?? null, fixed: snap.primary?.fixed ?? null, open: snap.primary?.open ?? null });
     if (list.length > SNAPSHOTS_KEPT) list.splice(0, list.length - SNAPSHOTS_KEPT);
     this.#dirtyIndex = true;
     return snap;
+  }
+
+  /**
+   * A scan whose results could not be read (Checkmarx One no longer has it, or failed on it three times): it counts
+   * as read, so its branch moves on, and it is counted and named apart.
+   */
+  setAside(projectId, branch, scan, reason) {
+    this.skip(projectId, branch, scan);
+    const a = (this.#index.setAside ??= { count: 0, last: [] });
+    a.count += 1;
+    a.last = [{ project: this.#index.projects[projectId]?.name ?? projectId, branch, scanId: scan.id, scanAt: scan.at ?? null, reason: String(reason).slice(0, 200), at: new Date().toISOString() }, ...(a.last ?? [])].slice(0, 10);
+    this.log('scan set aside', { project: a.last[0].project, projectId, branch, scanId: scan.id, scanAt: scan.at ?? null, reason: a.last[0].reason });
+    this.#dirtyIndex = true;
   }
 
   /** How far the reading has got: completed scans walked of all, primary branches apart. */
@@ -647,7 +694,7 @@ export class ValueMapStore {
    * Where the reading stands, step by step, with its pace over the last half hour and the time left at that pace.
    * `activity`: what is being read right now ({ text, at }), from the reader.
    */
-  progressDetail({ now = Date.now(), activity = null, lastTickAt = null } = {}) {
+  progressDetail({ now = Date.now(), activity = null, lastTickAt = null, since = 0 } = {}) {
     const idx = this.#index;
     const p = this.progress();
     const live = Object.entries(idx.projects).filter(([, m]) => !m.removed);
@@ -655,7 +702,8 @@ export class ValueMapStore {
     // Scans not listed yet: as many, on average, as the projects listed so far have.
     const perProject = listed ? p.scans / listed : 0;
     const unlistedScans = Math.round(perProject * (live.length - listed));
-    const recent = (idx.samples ?? []).filter((x) => now - x.at <= 30 * 60_000);
+    // The pace of the last half hour, since this server started (a restart or an update must not drag it down).
+    const recent = (idx.samples ?? []).filter((x) => now - x.at <= 30 * 60_000 && x.at >= since);
     const first = recent[0];
     const last = recent.at(-1);
     const minutes = first && last ? (last.at - first.at) / 60_000 : 0;
@@ -681,7 +729,7 @@ export class ValueMapStore {
     const others = steps.filter((x) => ['users', 'loc', 'contributors'].includes(x.id) && x.done).length / 3;
     const percent = Math.round((part(listed, live.length) * 0.2 + part(p.walked, p.scans + unlistedScans) * 0.75 + others * 0.05) * 1000) / 10;
     const done = steps.every((x) => x.done);
-    return { steps, percent: done ? 100 : Math.min(99.9, percent), done, scansPerMinute: scansPerMinute === null ? null : Math.round(scansPerMinute * 10) / 10, projectsPerMinute: projectsPerMinute === null ? null : Math.round(projectsPerMinute * 10) / 10, etaMinutes, leftScans, leftProjects, activity, lastTickAt, startedAt: idx.startedAt, lastWalkAt: idx.lastWalkAt };
+    return { steps, percent: done ? 100 : Math.min(99.9, percent), done, scansPerMinute: scansPerMinute === null ? null : Math.round(scansPerMinute * 10) / 10, projectsPerMinute: projectsPerMinute === null ? null : Math.round(projectsPerMinute * 10) / 10, etaMinutes, leftScans, leftProjects, activity, lastTickAt, startedAt: idx.startedAt, lastWalkAt: idx.lastWalkAt, setAside: idx.setAside ?? { count: 0, last: [] } };
   }
 
   /** Every scan known, for the dashboard (minimal records). */

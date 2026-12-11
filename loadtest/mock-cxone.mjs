@@ -82,6 +82,8 @@ const LAST_FOUND_NOTHING = new Set(String(process.env.LAST_FOUND_NOTHING ?? '').
 // FAILED_SCANS=1: project 3, and every seventh after it, has a scan that failed (SAST out of memory) after its latest
 // completed one (Labs → Status board). Asked for with ?statuses=Failed, tenant-wide or for the project.
 const FAILED_SCANS = process.env.FAILED_SCANS === '1';
+// Scans whose results Checkmarx One fails on, every time (500): BROKEN_RESULTS=hist-p0-1,hist-p2-3 (Value Map's resilience).
+const BROKEN_RESULTS = new Set(String(process.env.BROKEN_RESULTS ?? '').split(',').map((x) => x.trim()).filter(Boolean));
 const failedProject = (i) => FAILED_SCANS && i % 7 === 3;
 const failedScanOf = (i) => ({ id: `fail-p${i}`, projectId: `p${i}`, status: 'Failed', branch: BRANCHES ? primaryScanBranch(i) : 'main', engines: ['sast', 'sca'], statusDetails: [{ name: 'sast', status: 'Failed', details: 'out of memory' }, { name: 'sca', status: 'Completed', details: '' }], createdAt: day(0.1), updatedAt: day(0.09) });
 // SCAN_AGES=1: latest scans from hours to two months ago (Labs → Status board's scan health), not all a day old.
@@ -620,6 +622,10 @@ http.createServer((req, res) => {
       }
       if (u.pathname === '/api/results/' || u.pathname === '/api/results') {
         bump('results');
+        if (BROKEN_RESULTS.has(String(u.searchParams.get('scan-id') ?? ''))) {
+          bump(`results-broken:${u.searchParams.get('scan-id')}`);
+          return send(500, { message: 'Internal server error' });
+        }
         // The scan's results: one SAST row per finding, so AI ids resolve (alternateId by similarityId).
         const pid = String(u.searchParams.get('scan-id') ?? '').replace(/^(scan|feat)-/, '');
         const page = Number(u.searchParams.get('offset') ?? 0);

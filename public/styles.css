@@ -4842,6 +4842,9 @@ td .vm-sev { display: inline-flex; width: 70px; vertical-align: middle; margin: 
 /* Value Map: how far the history has been read, fixed to the bottom of the page while it is open. */
 .vm-status { position: sticky; bottom: 0; z-index: 5; display: grid; gap: 5px; padding: 8px 14px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: 0 -4px 14px rgb(0 0 0 / 0.08); }
 .vm-status[hidden] { display: none; }
+.vm-reading { margin: 0; font-size: 11.5px; color: var(--muted); }
+.vm-log { font-size: 12px; white-space: nowrap; }
+.vm-reading .status { font-size: 11.5px; }
 .vm-status-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
 .vm-status-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.6s ease; }
 .vm-status.is-done .vm-status-bar i { background: var(--ok); }

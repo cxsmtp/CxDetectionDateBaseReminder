@@ -216,7 +216,7 @@ function renderSnapshots(v) {
   box.innerHTML = `<div class="vm-tools"><span class="hint">The figures kept with their time, newest first, ${b === 'all' ? 'all branches' : 'primary branches'}, since the first scan. ${escapeHtml(DEFINE.snapChange)} A snapshot is kept once the whole history has been read, then after each later reading that found something new (new scans are read every hour), at most one an hour.</span>${exportButton('snapshots')}</div>${tableHtml(head, rows, { empty: 'No snapshot yet: the first is kept once the whole history has been read.' })}`;
 }
 
-const span = (min) => (min === null || min === undefined ? null : min < 1 ? 'under a minute' : min < 60 ? `${Math.round(min)} min` : min < 48 * 60 ? `${Math.floor(min / 60)} h ${Math.round(min % 60)} min` : `about ${Math.round(min / 1440)} days`);
+const span = (min) => (min === null || min === undefined ? null : min < 1 ? 'under a minute' : min < 60 ? `${Math.round(min)} min` : min < 48 * 60 ? `${Math.floor(min / 60)} h ${Math.round(min % 60)} min` : `${Math.round(min / 1440)} days`);
 function ago(iso) {
   if (!iso) return '';
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
@@ -246,7 +246,26 @@ function renderStatus(v) {
     ? `<span><b>Up to date.</b> The whole history is read: ${n0(v.progress.walked)} scans of ${n0(v.dashboard.projects)} projects. New scans are read every hour${d.lastTickAt ? `; last read ${ago(d.lastTickAt)}` : ''}.</span>`
     : `<span><b>${n1(d.percent)}%</b> read</span><span>${left ? `about <b>${left}</b> left` : 'working out the time left (a few minutes of reading first)'}${pace ? ` at ${pace}` : ''}</span><span class="vm-now">${d.activity ? `Now: ${escapeHtml(d.activity.text)}` : `Next reading within a minute${d.lastTickAt ? ` (last ${ago(d.lastTickAt)})` : ''}`}</span>`;
   box.classList.toggle('is-done', d.done);
-  box.innerHTML = `<div class="vm-status-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${d.percent}" aria-label="History read"><i style="width:${d.percent}%"></i></div><div class="vm-status-line">${line}${d.startedAt ? `<span class="vm-since">Started ${escapeHtml(new Date(d.startedAt).toLocaleString())}</span>` : ''}</div><ol class="vm-steps">${steps}</ol>`;
+  box.innerHTML = `<div class="vm-status-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${d.percent}" aria-label="History read"><i style="width:${d.percent}%"></i></div><div class="vm-status-line">${line}${d.startedAt ? `<span class="vm-since">Started ${escapeHtml(new Date(d.startedAt).toLocaleString())}</span>` : ''}<a class="vm-log" href="/api/labs/value-map/log" download title="Every scan read or failed (with Checkmarx One's answer), each round, each scan set aside and each snapshot, with their times: one JSON line each">Download log</a></div><ol class="vm-steps">${steps}</ol>${readingLine(d)}`;
+}
+
+/**
+ * Where the time goes, over the last 5 minutes: each scan's read (its results and pages), the wait for a free
+ * connection behind what people are doing, Checkmarx One asking to slow down, and scans it failed on.
+ */
+function readingLine(d) {
+  const r = d.reading;
+  const a = d.setAside ?? { count: 0, last: [] };
+  if (!r && !a.count) return '';
+  const parts = [];
+  if (r?.scans) parts.push(`each scan ${n1(r.secondsPerScan)} s on average (${n0(r.resultsPerScan)} results, ${n1(r.pagesPerScan)} ${r.pagesPerScan === 1 ? 'page' : 'pages'}), ${r.readers} read at once`);
+  else if (r && !d.done) parts.push(`${r.readers} scans read at once`);
+  if (r?.waitSeconds) parts.push(`waiting ${n1(r.waitSeconds)} s a request behind what people are doing`);
+  if (r?.slowDowns) parts.push(`Checkmarx One asked to slow down ${many(r.slowDowns, 'time')}`);
+  if (r?.failed) parts.push(`${many(r.failed, 'scan')} failed in the last 5 minutes (tried again; set aside after 3 tries)`);
+  if (a.count) parts.push(`${many(a.count, 'scan')} set aside, counted as read`);
+  const why = [r?.lastError ? `Last error: ${r.lastError.text}` : '', ...(a.last ?? []).slice(0, 3).map((x) => `${x.project} / ${x.branch || '(no branch)'}, scan of ${String(x.scanAt ?? '').slice(0, 10)}: ${x.reason}`)].filter(Boolean).join('\n');
+  return parts.length ? `<p class="vm-reading"${why ? ` title="${escapeHtml(why)}"` : ''}>Last 5 minutes: ${parts.join(' · ')}.${r?.lastError ? ` <span class="status error">${escapeHtml(r.lastError.text)}</span>` : ''}</p>` : '';
 }
 
 /** Two compact charts: the lifecycle by month, and scans by month by where they came from. */
