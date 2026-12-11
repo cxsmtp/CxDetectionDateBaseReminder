@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ValueMapStore, compareScans, isBot, mergePeople, normalEmail, originOfScan, resultsOfScan, valueMapView } from '../src/value-map.js';
+import { ValueMapStore, compareScans, isBot, mergePeople, normalEmail, originOfScan, resultsOfScan, snapshotOf, valueMapView } from '../src/value-map.js';
 import { authorKey, contributorsByWindow, licenceUsage } from '../src/contributors.js';
 
 const sast = (sim, query, file, severity = 'HIGH') => ({ type: 'sast', similarityId: sim, severity, data: { queryName: query, nodes: [{ fileName: 'src/in.js' }, { fileName: file }] } });
@@ -188,4 +188,56 @@ test('Value Map: every figure, chart, column and choice has a ? with its definit
   assert.match(src, /\['Scans by integration', scanSeries, scanRows, DEFINE\.chartScans\]/);
   assert.match(src, /<label>Window \$\{windowHelp\.button\}/);
   for (const id of ['vm-help-since', 'vm-help-branches']) assert.match(html, new RegExp(`aria-controls="${id}"[^>]*>\\?</button><span class="help-text help-note vm-tip" id="${id}">[^<]{40,}</span>`));
+});
+
+test('the next scans are read several at once, each on a different branch, primary branches first', () => {
+  const store = new ValueMapStore();
+  store.start(new Date('2026-01-01T00:00:00Z'));
+  store.setProjects([{ id: 'p1', name: 'Payments', mainBranch: 'main' }, { id: 'p2', name: 'Ledger', mainBranch: 'main' }]);
+  const scan = (id, branch, at) => ({ id, branch, createdAt: at, status: 'Completed', engines: ['sast'], sourceOrigin: 'CLI' });
+  store.addScans('p1', [scan('a1', 'main', '2025-01-01T00:00:00Z'), scan('a2', 'main', '2025-01-02T00:00:00Z'), scan('af', 'dev', '2024-01-01T00:00:00Z')]);
+  store.addScans('p2', [scan('b1', 'main', '2025-03-01T00:00:00Z')]);
+  const next = store.nextScans(10);
+  // One scan per branch (a branch's next scan depends on the one before), primary branches first, oldest first.
+  assert.deepEqual(next.map((n) => n.scan.id), ['a1', 'b1', 'af']);
+  // A branch being read is left out.
+  assert.deepEqual(store.nextScans(10, { busy: new Set(['p1\u0000main']) }).map((n) => n.scan.id), ['b1', 'af']);
+  assert.equal(store.nextScan().scan.id, 'a1');
+});
+
+test('snapshots: kept once the whole history is read, then after a reading that changed something, at most hourly', () => {
+  const store = new ValueMapStore();
+  store.start(new Date('2026-01-01T00:00:00Z'));
+  store.setProjects([{ id: 'p1', name: 'Payments', mainBranch: 'main' }]);
+  const scan = (id, at) => ({ id, branch: 'main', createdAt: at, status: 'Completed', engines: ['sast'], sourceOrigin: 'CLI' });
+  store.addScans('p1', [scan('s1', '2025-01-01T00:00:00Z'), scan('s2', '2025-02-01T00:00:00Z')]);
+  const take = () => ({ primary: snapshotOf(valueMapView(store, { branches: 'primary' }).dashboard), all: snapshotOf(valueMapView(store, { branches: 'all' }).dashboard), usage: { developers: null } });
+  const t0 = Date.parse('2026-01-01T10:00:00Z');
+  // Not all read yet: no snapshot.
+  let next = store.nextScan();
+  store.walk('p1', next.branch, next.scan, [sast('1', 'SQLi', 'db.js', 'CRITICAL'), sast('2', 'XSS', 'v.js')]);
+  assert.equal(store.snapshotIfDue(take, t0), null);
+  next = store.nextScan();
+  store.walk('p1', next.branch, next.scan, [sast('2', 'XSS', 'v.js')]);
+  // All read: the first snapshot, with its time and figures.
+  const first = store.snapshotIfDue(take, t0);
+  assert.equal(first.at, '2026-01-01T10:00:00.000Z');
+  assert.equal(first.walked, 2);
+  assert.equal(first.primary.reported, 2);
+  assert.equal(first.primary.fixed, 1);
+  assert.equal(first.primary.open, 1);
+  // Nothing changed: none, however long after.
+  assert.equal(store.snapshotIfDue(take, t0 + 5 * 3_600_000), null);
+  // A new scan read: kept, but not within the hour of the last one.
+  store.addScans('p1', [scan('s3', '2025-03-01T00:00:00Z')]);
+  next = store.nextScan();
+  store.walk('p1', next.branch, next.scan, []);
+  assert.equal(store.snapshotIfDue(take, t0 + 30 * 60_000), null);
+  const second = store.snapshotIfDue(take, t0 + 2 * 3_600_000);
+  assert.equal(second.walked, 3);
+  assert.equal(second.primary.fixed, 2);
+  assert.equal(second.primary.open, 0);
+  assert.equal(store.snapshots.length, 2);
+  // Only the figures it is meant to keep.
+  assert.deepEqual(Object.keys(second.primary).sort(), ['activeProjects', 'avgFixDays', 'bots', 'branches', 'changedAway', 'dormantProjects', 'failedScans', 'fixed', 'integrations', 'open', 'people', 'projects', 'reoccurred', 'reported', 'scans']);
 });

@@ -140,7 +140,7 @@ The version shows bottom-left as `MZ-xx.xx.xx`; a click on it opens Settings →
 
 **Compose** (from a checkout): `podman compose up -d`. It binds to `127.0.0.1` unless `BIND_ADDRESS=0.0.0.0` is set in `.env`.
 
-**Without a container** (Node 20+): `npm install`, then `npm start`.
+**Without a container** (Node.js 24 or later; the image runs 26): `npm install`, then `npm start`.
 
 More container options: [docs/container.md](docs/container.md).
 

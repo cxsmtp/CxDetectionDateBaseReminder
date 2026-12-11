@@ -13,14 +13,14 @@
 # arrive with each rebuild, a new major never does by surprise.
 
 # ---- Dependencies: installed with npm here, and only node_modules moves on ----
-FROM docker.io/library/alpine:3.24 AS deps
+FROM docker.io/library/alpine:3.25 AS deps
 
 # Building behind a company proxy that inspects TLS? Pass its CA certificate:
 #   docker build --secret id=ca,src=company-ca.pem -t mission-zero .
 # (podman build takes the same flag). Without it, nothing changes.
 RUN --mount=type=secret,id=ca,required=false \
     if [ -s /run/secrets/ca ]; then cat /run/secrets/ca >> /etc/ssl/certs/ca-certificates.crt; fi && \
-    apk add --no-cache nodejs~=24 npm~=11
+    apk add --no-cache nodejs~=26 npm~=12
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=secret,id=ca,required=false \
@@ -44,7 +44,7 @@ FROM scratch AS integrity-out
 COPY --from=integrity /app/integrity.json /
 
 # ---- Runtime: Node.js without a package manager, runs as `node` (uid 1000) ----
-FROM docker.io/library/alpine:3.24
+FROM docker.io/library/alpine:3.25
 
 # git: the Beta "code authors" feature reads repository history.
 # tini: reaps git's child processes and passes stop signals on.
@@ -53,7 +53,7 @@ FROM docker.io/library/alpine:3.24
 RUN --mount=type=secret,id=ca,required=false \
     if [ -s /run/secrets/ca ]; then cat /run/secrets/ca >> /etc/ssl/certs/ca-certificates.crt; fi && \
     apk upgrade --no-cache && \
-    apk add --no-cache nodejs~=24 git~=2 tini~=0.19 && \
+    apk add --no-cache nodejs~=26 git~=2 tini~=0.19 && \
     addgroup -g 1000 -S node && adduser -u 1000 -S -G node -h /home/node node
 
 WORKDIR /app

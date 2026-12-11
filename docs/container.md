@@ -139,7 +139,7 @@ docker build --secret id=ca,src=company-ca.pem -t mission-zero .
 
 ## What is in the image
 
-- `alpine:3.24` with Alpine's own Node.js 24 package, plus `git` (Beta
+- `alpine:3.25` with Alpine's own Node.js 26 package (the current LTS line), plus `git` (Beta
   code-author lookups) and `tini` (signal handling). Time zones come from the
   ICU data inside Node.js. Packages are pinned to their major version line.
 - It does not use the official `node` image, which bundles npm and its

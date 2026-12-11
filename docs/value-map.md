@@ -8,7 +8,15 @@ Its role needs **Labs** and **Labs: Value Map** (People & roles), plus **Fetch f
 
 Everything is read from the tenant's own Checkmarx One, and from the git hosts connected under Settings.
 
-**When reading starts.** Nothing is read until someone first opens Value Map in a tenant. From then on, a little is read every minute, in the background, after anything people are waiting for:
+**When reading starts.** Nothing is read until someone first opens Value Map in a tenant. From then on it reads at full speed until the whole history is read, then checks for what is new once a minute:
+
+- **Many at once:** 8 scans' results at once, each on a different branch. A branch's scans are read one after another, oldest first, since each is compared with the one before. As soon as one scan is read, its reader takes the next one waiting anywhere, so a large scan holds up no one.
+- **Scan lists:** the projects' scan lists are also read 8 at a time.
+- **Back to back:** while history is left to read, each round of up to 45 seconds starts 2 seconds after the last. If a round fails (Checkmarx One down, a key refused), the next waits a minute.
+- **People first:** every request is a background request. Anything people are waiting for goes first, so the app stays as quick while Value Map reads.
+- **How many at once:** `VALUE_MAP_CONCURRENCY` (1 to 32, default 8) sets how many scans and scan lists are read at once.
+
+What is read, and how often once the history is read:
 
 | What | How often | From |
 | --- | --- | --- |
@@ -43,6 +51,19 @@ Everything is read from the tenant's own Checkmarx One, and from the git hosts c
 - **Once everything is read:** "Up to date", with when it last read. New scans are read every hour.
 
 **Read again** reads the projects and every project's new scans at once.
+
+## Snapshots
+
+**What is kept.** A snapshot keeps the figures with the time they were read:
+- every dashboard tile's figure, for primary branches and for all branches;
+- the scans read so far;
+- the contributing developers.
+
+**When.** The first snapshot is kept once the whole history has been read. After that, one is kept after each later reading that found something new (new scans are read every hour), at most one an hour. 1,000 are kept, about six weeks at one an hour. They are stored with the rest in `value-map/index.json`, and are in backups.
+
+**What changed.** With **Since: the first scan**, a tile shows **▲** or **▼** and a number beside its figure: how far it moved since the last snapshot that differs from now. Point at it for that snapshot's time. The line under the title says when the last snapshot was kept, and how many are kept.
+
+**The Snapshots tab** lists every snapshot, newest first, for the branches chosen. Each figure has its change from the one before in brackets. **Export CSV** saves them.
 
 ## The findings lifecycle
 
@@ -91,6 +112,7 @@ Two compact charts follow:
 | **Integrations** | Scans, share, projects, scans by bots, and first and last use; the engines run; projects connected to a repository. |
 | **People & bots** | People one each, and bots and service accounts apart. |
 | **Developers & licence** | Contributing developers and licence usage (below). |
+| **Snapshots** | The figures kept with their time, newest first, each with its change from the snapshot before (below). |
 | **Value report** | The slides (below). |
 
 Each tab has **Export CSV**.

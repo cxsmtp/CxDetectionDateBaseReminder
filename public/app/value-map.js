@@ -6,7 +6,7 @@ import { api, handleAuthLoss, helpTip, toast } from './core.js';
 import { csvText, save, stamp } from '../labs-common.js';
 import { SLIDES, drawValueSlides, valuePdf, valuePptx } from './value-slides.js';
 
-const vm = { data: null, timer: null, previews: [] };
+const vm = { data: null, timer: null, previews: [], snapshots: null, snapshotsKey: '' };
 const n0 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 }));
 const n1 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 }));
 const many = (n, one, more = `${one}s`) => `${n0(n)} ${Number(n) === 1 ? one : more}`;
@@ -80,6 +80,11 @@ const DEFINE = {
   counted: 'The higher of the two: by developers or by lines of code. This is the number held against the licence.',
   licensed: 'Contributing developers in the tenant\'s Checkmarx licence, as an Admin entered it below.',
   usage: 'Counted ÷ licensed. Over 105% is high, 95–105% equal, under 95% low.',
+  change: 'The change since the last snapshot that differs from now. A snapshot keeps the figures with the time, each time the whole history has been read: the first once it is all read, then after each later reading that found something new, at most one an hour. Shown with "Since: the first scan", which is what snapshots keep.',
+  snapTaken: 'When the snapshot was kept: the whole history had been read up to then.',
+  snapRead: 'Completed scans read up to the snapshot.',
+  snapDevelopers: 'Contributing developers in the 90 days before the snapshot, read from the git hosts.',
+  snapChange: 'Each figure with its change from the snapshot before it, in brackets.',
 };
 /** The page is drawn again every 10 seconds while reading: a definition someone opened stays open through it. */
 function keepingTipsOpen(draw) {
@@ -111,30 +116,40 @@ function sevBar(by, total) {
   return `<span class="vm-sev" aria-label="Open by severity">${SEV.filter((s) => by?.[s]).map((s) => `<i class="sev-${s.toLowerCase()}" style="flex:${by[s]}" title="${SEV_LABEL[s]}: ${n0(by[s])}"></i>`).join('')}</span>`;
 }
 
+/** The change since the last snapshot that differs from now, beside a tile's figure. */
+function changeChip(v, key) {
+  const c = v.snapshots?.change;
+  const n = c?.by?.[key];
+  if (!n) return '';
+  const when = new Date(c.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return ` <span class="vm-delta ${n > 0 ? 'up' : 'down'}" title="${escapeHtml(`${n > 0 ? '+' : ''}${n1(n)} since the snapshot of ${when}`)}">${n > 0 ? '▲' : '▼'} ${n1(Math.abs(n))}</span>`;
+}
+
 function render() {
   const v = vm.data;
   const d = v.dashboard;
+  const c = (key) => changeChip(v, key);
   const p = v.progress;
   const u = v.usage?.licence ?? {};
   renderStatus(v);
   // How far the history has been read (the bar at the bottom says more).
   $('vm-progress').innerHTML = !p.scans
     ? `<span>${v.error ? escapeHtml(v.error) : 'Reading the tenant\'s projects and scans from Checkmarx One… the figures fill in as it goes.'}</span>`
-    : `<span class="vm-bar" style="--p:${Math.round((p.walked / p.scans) * 100)}%"></span> <span>History read: ${n0(p.walked)} of ${n0(p.scans)} completed scans (primary branches ${p.primaryDone ? 'done' : `${n0(p.primaryWalked)} of ${n0(p.primaryScans)}`}).</span>${p.done ? ' <span>Up to date; new scans are read every hour.</span>' : ' <span>The figures grow as more is read.</span>'}${v.error ? ` <span class="status error">${escapeHtml(v.error)}</span>` : ''}`;
+    : `<span class="vm-bar" style="--p:${Math.round((p.walked / p.scans) * 100)}%"></span> <span>History read: ${n0(p.walked)} of ${n0(p.scans)} completed scans (primary branches ${p.primaryDone ? 'done' : `${n0(p.primaryWalked)} of ${n0(p.primaryScans)}`}).</span>${p.done ? ' <span>Up to date; new scans are read every hour.</span>' : ' <span>The figures grow as more is read.</span>'}${snapshotLine(v)}${v.error ? ` <span class="status error">${escapeHtml(v.error)}</span>` : ''}`;
   const usageTone = u.state === 'high' ? 'bad' : u.state === 'low' ? 'warn' : u.state === 'equal' ? 'ok' : '';
   $('vm-dash').innerHTML = [
-    fig('Findings reported', n0(d.reported), 'each issue once', '', DEFINE.reported),
-    fig('Fixed in code', n0(d.fixed), `${pct(d.fixedShare)} of reported`, 'ok', DEFINE.fixed),
-    fig('Changed away', n0(d.changedAway), `${pct(d.changedAwayShare)} of closures`, 'warn', DEFINE.changedAway),
-    fig('Reoccurred', n0(d.reoccurred), `${pct(d.reoccurredShare)} of fixes`, d.reoccurred ? 'bad' : '', DEFINE.reoccurred),
-    fig('Open now', n0(d.open), sevBar(d.openBy, d.open), '', DEFINE.open),
-    fig('Days to fix', d.avgFixDays === null ? '—' : n1(d.avgFixDays), 'on average', '', DEFINE.days),
-    fig('Scans', n0(d.scans), `${n0(d.failedScans)} failed`, '', DEFINE.scans),
-    fig('Projects', n0(d.projects), `${n0(d.activeProjects)} active · ${n0(d.dormantProjects)} dormant`, '', DEFINE.projects),
-    fig('Branches', n0(d.branches), '', '', DEFINE.branches),
-    fig('Integrations', n0(d.integrations), d.topIntegration ? `most: ${escapeHtml(d.topIntegration)}` : '', '', DEFINE.integrations),
-    fig('People onboarded', n0(d.people), `${n0(d.peopleThisMonth)} this month`, '', DEFINE.people),
-    fig('Bots', n0(d.bots + (v.usage?.bots ?? 0)), `${n0(d.bots)} start scans · ${n0(v.usage?.bots ?? 0)} commit`, '', DEFINE.bots),
+    fig('Findings reported', n0(d.reported) + c('reported'), 'each issue once', '', DEFINE.reported),
+    fig('Fixed in code', n0(d.fixed) + c('fixed'), `${pct(d.fixedShare)} of reported`, 'ok', DEFINE.fixed),
+    fig('Changed away', n0(d.changedAway) + c('changedAway'), `${pct(d.changedAwayShare)} of closures`, 'warn', DEFINE.changedAway),
+    fig('Reoccurred', n0(d.reoccurred) + c('reoccurred'), `${pct(d.reoccurredShare)} of fixes`, d.reoccurred ? 'bad' : '', DEFINE.reoccurred),
+    fig('Open now', n0(d.open) + c('open'), sevBar(d.openBy, d.open), '', DEFINE.open),
+    fig('Days to fix', (d.avgFixDays === null ? '—' : n1(d.avgFixDays)) + c('avgFixDays'), 'on average', '', DEFINE.days),
+    fig('Scans', n0(d.scans) + c('scans'), `${n0(d.failedScans)} failed`, '', DEFINE.scans),
+    fig('Projects', n0(d.projects) + c('projects'), `${n0(d.activeProjects)} active · ${n0(d.dormantProjects)} dormant`, '', DEFINE.projects),
+    fig('Branches', n0(d.branches) + c('branches'), '', '', DEFINE.branches),
+    fig('Integrations', n0(d.integrations) + c('integrations'), d.topIntegration ? `most: ${escapeHtml(d.topIntegration)}` : '', '', DEFINE.integrations),
+    fig('People onboarded', n0(d.people) + c('people'), `${n0(d.peopleThisMonth)} this month`, '', DEFINE.people),
+    fig('Bots', n0(d.bots + (v.usage?.bots ?? 0)) + c('bots'), `${n0(d.bots)} start scans · ${n0(v.usage?.bots ?? 0)} commit`, '', DEFINE.bots),
     fig(`Contributing developers (${v.usage?.days ?? 90} d)`, u.known ? n0(u.developers) : '—', u.known ? `${many(v.usage.bots, 'bot')} apart` : 'from the git hosts', '', DEFINE.developers),
     fig('Licence usage', pct(u.pct), u.state ? `${u.state.toUpperCase()} · ${n0(u.counted)} of ${n0(u.licensed)}` : 'licence not given', usageTone, DEFINE.licence),
     fig('AI hours saved', d.ai ? n1(d.ai.hours) : '—', d.ai ? `${n0(d.ai.noiseRemoved)} cleared · ${n0(d.ai.aiFixed)} fixed` : '', '', DEFINE.ai),
@@ -147,6 +162,58 @@ function render() {
   renderPeople(v);
   renderLicence(v);
   renderReport();
+  loadSnapshots(v);
+}
+
+/** "Snapshot of …": the last one kept, and the change chips' ?. */
+function snapshotLine(v) {
+  const s = v.snapshots;
+  if (!s) return '';
+  const help = helpTip(DEFINE.change, { className: 'help-note vm-tip' });
+  const text = s.count
+    ? `Last snapshot ${escapeHtml(new Date(s.last).toLocaleString())} (${many(s.count, 'snapshot')} kept)${s.change ? `; ▲▼ beside a figure: its change since ${escapeHtml(new Date(s.change.at).toLocaleString())}` : ''}.`
+    : 'A snapshot of the figures is kept once the whole history has been read, then after each later reading that finds something new.';
+  return ` <span class="vm-snapline">${text}${help.button}${help.text}</span>`;
+}
+
+/** The Snapshots tab: read again only when a new snapshot was kept, or the branches chosen changed. */
+async function loadSnapshots(v) {
+  const key = `${v.snapshots?.count ?? 0}|${v.snapshots?.last ?? ''}`;
+  if (vm.snapshotsKey === key && vm.snapshots) return renderSnapshots(v);
+  vm.snapshotsKey = key;
+  try {
+    vm.snapshots = (await api('/api/labs/value-map/snapshots', { quiet: true })).snapshots ?? [];
+  } catch {
+    vm.snapshots = vm.snapshots ?? [];
+  }
+  renderSnapshots(vm.data ?? v);
+}
+
+const SNAP_COLUMNS = [
+  ['Reported', (s, b) => s[b]?.reported, 'reported'],
+  ['Fixed in code', (s, b) => s[b]?.fixed, 'fixed'],
+  ['Changed away', (s, b) => s[b]?.changedAway, 'changedAway'],
+  ['Reoccurred', (s, b) => s[b]?.reoccurred, 'reoccurred'],
+  ['Open', (s, b) => s[b]?.open, 'open'],
+  ['Scans', (s, b) => s[b]?.scans, 'scans'],
+  ['Projects', (s, b) => s[b]?.projects, 'projects'],
+  ['People', (s, b) => s[b]?.people, 'people'],
+  ['Developers (90 d)', (s) => s.usage?.developers, 'snapDevelopers'],
+];
+
+function renderSnapshots(v) {
+  const box = document.getElementById('vm-snapshots');
+  if (!box) return;
+  const list = vm.snapshots ?? [];
+  const b = v.branches === 'all' ? 'all' : 'primary';
+  const cell = (now, then) => {
+    if (now === null || now === undefined) return td('—', true);
+    const d = then === null || then === undefined ? 0 : Math.round((now - then) * 10) / 10;
+    return td(`${n0(now)}${d ? ` <span class="vm-delta ${d > 0 ? 'up' : 'down'}">(${d > 0 ? '+' : '−'}${n1(Math.abs(d))})</span>` : ''}`, true);
+  };
+  const rows = list.map((s, i) => [s, list[i - 1]]).reverse().map(([s, prev]) => `<tr>${td(escapeHtml(new Date(s.at).toLocaleString()))}${cell(s.walked, prev?.walked)}${SNAP_COLUMNS.map(([, get]) => cell(get(s, b), prev ? get(prev, b) : null)).join('')}</tr>`);
+  const head = [{ label: 'Taken', help: DEFINE.snapTaken }, { label: 'Scans read', num: true, help: DEFINE.snapRead }, ...SNAP_COLUMNS.map(([label, , k]) => ({ label, num: true, help: DEFINE[k] }))];
+  box.innerHTML = `<div class="vm-tools"><span class="hint">The figures kept with their time, newest first, ${b === 'all' ? 'all branches' : 'primary branches'}, since the first scan. ${escapeHtml(DEFINE.snapChange)} A snapshot is kept once the whole history has been read, then after each later reading that found something new (new scans are read every hour), at most one an hour.</span>${exportButton('snapshots')}</div>${tableHtml(head, rows, { empty: 'No snapshot yet: the first is kept once the whole history has been read.' })}`;
 }
 
 const span = (min) => (min === null || min === undefined ? null : min < 1 ? 'under a minute' : min < 60 ? `${Math.round(min)} min` : min < 48 * 60 ? `${Math.floor(min / 60)} h ${Math.round(min % 60)} min` : `about ${Math.round(min / 1440)} days`);
@@ -299,6 +366,10 @@ function csvFor(tab) {
   if (tab === 'integrations') return [['Integration', 'Scans', 'Projects', 'Scans by bots', 'First', 'Last'], ...v.integrations.map((i) => [i.origin, i.scans, i.projects, i.bots, i.first ?? '', i.last ?? ''])];
   if (tab === 'people') return [['Kind', 'Name', 'Emails', 'Usernames', 'Known from', 'Scans', 'First', 'Last'], ...v.people.map((p) => ['Person', p.name, p.emails.join(' '), p.usernames.join(' '), p.sources.join('; '), p.scans, p.first ?? '', p.last ?? '']), ...v.bots.map((p) => ['Bot', p.name, p.emails.join(' '), p.usernames.join(' '), p.sources.join('; '), p.scans, p.first ?? '', p.last ?? ''])];
   if (tab === 'licence') return [['Kind', 'Name', 'Emails', 'Logins', 'Repositories', 'Commits', 'Last commit'], ...v.usage.people.map((p) => ['Developer', p.name, p.emails.join(' '), p.logins.join(' '), p.repos, p.commits, p.lastCommitAt]), ...v.usage.botList.map((p) => ['Bot', p.name, p.emails.join(' '), p.logins.join(' '), p.repos, p.commits, p.lastCommitAt])];
+  if (tab === 'snapshots') {
+    const b = v.branches === 'all' ? 'all' : 'primary';
+    return [['Taken (UTC)', 'Branches', 'Scans read', ...SNAP_COLUMNS.map(([label]) => label)], ...(vm.snapshots ?? []).map((s) => [s.at, b, s.walked, ...SNAP_COLUMNS.map(([, get]) => get(s, b) ?? '')])];
+  }
   return [];
 }
 
