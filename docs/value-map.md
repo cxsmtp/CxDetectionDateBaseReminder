@@ -26,6 +26,8 @@ Everything is read from the tenant's own Checkmarx One, and from the git hosts c
 - `index.json`: what the page shows;
 - one file per project: its scans, and each branch's results as short hashes.
 
+**What each figure means.** Every tile, both charts, every column in the tabs, and the Since, Branches and Window choices have a **?** beside their name. It opens a short definition in a small card under it, and the same ? closes it. The card stays open while the page refreshes. The definitions stay behind the ? even with "Explanations: Shown", since all of them open at once would bury the figures.
+
 **The bar at the bottom of the page** shows how far the reading has got while Value Map is open. It refreshes every 10 seconds while reading, and every minute once everything is read:
 
 - **Progress:** the share read, and about how long is left at the present pace (worked out from the last half hour, within the first minute of reading).

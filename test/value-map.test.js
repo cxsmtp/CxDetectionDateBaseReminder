@@ -166,3 +166,26 @@ test('how far the reading has got: step by step, its pace and the time left at t
   assert.equal(e.steps[1].done, true);
   assert.equal(e.etaMinutes, Math.ceil(60 / 2), '60 scans left at 2 a minute (40 in the last 20 minutes)');
 });
+
+test('Value Map: every figure, chart, column and choice has a ? with its definition', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../public/app/value-map.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const defined = new Set([...src.slice(src.indexOf('const DEFINE = {'), src.indexOf('\n};', src.indexOf('const DEFINE = {'))).matchAll(/^ {2}(\w+): '/gm)].map((m) => m[1]));
+  assert.ok(defined.size >= 40, `definitions found: ${defined.size}`);
+  // Every definition used is written, and none is empty or a placeholder.
+  for (const [, key] of src.matchAll(/DEFINE\.(\w+)/g)) assert.ok(defined.has(key), `DEFINE.${key} is not written`);
+  // Each tile: fig(label, value, note, tone, definition).
+  const figs = [...src.matchAll(/\bfig\((['`])[^\n]*/g)].map((m) => m[0]);
+  assert.ok(figs.length >= 20, `tiles found: ${figs.length}`);
+  for (const line of figs) assert.match(line, /DEFINE\.\w+\)/, `a tile without a definition: ${line.slice(0, 80)}`);
+  // Each table column.
+  const columns = [...src.matchAll(/\{ label: '[^']+'[^}]*\}/g)].map((m) => m[0]);
+  assert.ok(columns.length >= 38, `columns found: ${columns.length}`);
+  for (const column of columns) assert.match(column, /help: DEFINE\.\w+/, `a column without a definition: ${column}`);
+  // Both charts, the window, and the Since and Branches choices at the top.
+  assert.match(src, /\['Findings, month by month', life, months, DEFINE\.chartFindings\]/);
+  assert.match(src, /\['Scans by integration', scanSeries, scanRows, DEFINE\.chartScans\]/);
+  assert.match(src, /<label>Window \$\{windowHelp\.button\}/);
+  for (const id of ['vm-help-since', 'vm-help-branches']) assert.match(html, new RegExp(`aria-controls="${id}"[^>]*>\\?</button><span class="help-text help-note vm-tip" id="${id}">[^<]{40,}</span>`));
+});

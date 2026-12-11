@@ -401,11 +401,11 @@ function restartingNotice() {
 
 let helpSerial = 0;
 /** A small ? beside a label, and the definition it opens (put where it should appear): kept out of the way until asked for. */
-export function helpTip(text) {
+export function helpTip(text, { className = 'help-note' } = {}) {
   const id = `hq-${++helpSerial}`;
   return {
     button: `<button type="button" class="help-q" aria-expanded="false" aria-controls="${id}" aria-label="What is this?" title="What is this?">?</button>`,
-    text: `<span class="help-text help-note" id="${id}">${escapeHtml(text)}</span>`,
+    text: `<span class="help-text ${className}" id="${id}">${escapeHtml(text)}</span>`,
   };
 }
 
