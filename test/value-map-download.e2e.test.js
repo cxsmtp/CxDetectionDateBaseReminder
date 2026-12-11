@@ -64,7 +64,7 @@ async function workbook(q) {
   return sheets;
 }
 const sum = (rows, key) => rows.reduce((n, r) => n + (Number(r[key]) || 0), 0);
-const figureOf = (figs, name, breakdown = null) => figs.find((f) => f.Figure === name && (breakdown === null || f.Breakdown === breakdown))?.Value ?? null;
+const figureOf = (figs, name, breakdown = null) => figs.find((f) => f.Figure === name && (breakdown === null || (f.Breakdown ?? '') === breakdown))?.Value ?? null;
 
 test('every figure, worked out again from its raw sheet as its logic says', async () => {
   let r = await api('GET', '/api/labs/value-map');

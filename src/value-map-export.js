@@ -291,18 +291,21 @@ export function valueMapSheets(ids, c) {
   const idx = c.store.index;
   const sinceIso = c.view.since ?? null;
   const scanned = new Set();
-  for (const s of c.store.allScans()) if (!sinceIso || (s.at && s.at >= sinceIso)) scanned.add(`${s.projectId}\u0000${s.b}`);
+  // The period counts whole months, as the page does: from the first day of the month it begins in.
+  const fromMonth = sinceIso ? monthOf(sinceIso) : '';
+  const monthInPeriod = (m) => !fromMonth || (Boolean(m) && m >= fromMonth);
+  for (const s of c.store.allScans()) if (monthInPeriod(monthOf(s.at))) scanned.add(`${s.projectId}\u0000${s.b}`);
   const ctx = {
     ...c,
     idx,
     d: c.view.dashboard,
     branches: c.view.branches,
     primaryOf: (id) => c.store.primaryOf(id),
-    inPeriod: (iso) => !sinceIso || Boolean(iso && iso >= sinceIso),
-    monthInPeriod: (m) => !sinceIso || m >= monthOf(sinceIso),
+    inPeriod: (iso) => monthInPeriod(monthOf(iso)),
+    monthInPeriod,
     scannedInPeriod: (id, b) => scanned.has(`${id}\u0000${b}`),
   };
-  const period = c.sinceDays ? `last ${c.sinceDays} days (from ${String(sinceIso).slice(0, 10)})` : 'since the first scan';
+  const period = c.sinceDays ? `last ${c.sinceDays} days, in whole months: from ${fromMonth}-01` : 'since the first scan';
   const branchText = c.view.branches === 'all' ? 'all branches' : 'primary branches';
   const asOf = date(c.now.toISOString());
   const read = c.progress?.scans ? Math.round((Math.min(c.progress.walked, c.progress.scans) / c.progress.scans) * 1000) / 10 : null;
@@ -311,7 +314,8 @@ export function valueMapSheets(ids, c) {
   for (const i of items) {
     for (const [figure, breakdown, value, unit, scope] of i.figures(ctx)) figures.push([i.group, figure, breakdown, value ?? null, unit, scopeText(scope), scope === 'period' || scope === 'month' ? branchText : '', asOf, read]);
   }
-  const logic = items.map((i) => [i.group, i.label, i.definition, i.formula, i.source, i.raw.map((r) => RAW[r].name).join(', ') || '—', i.rebuild(ctx)]);
+  const whole = c.sinceDays ? ` The period counts whole months: "last ${c.sinceDays} days" starts on ${fromMonth}-01, the first day of the month it begins in, and "In the period" in the raw sheets says the same.` : '';
+  const logic = items.map((i) => [i.group, i.label, i.definition + (whole && i.figures(ctx).some((f) => f[4] === 'period' || f[4] === 'month') ? whole : ''), i.formula, i.source, i.raw.map((r) => RAW[r].name).join(', ') || '—', i.rebuild(ctx)]);
   const rawIds = [...new Set(items.flatMap((i) => i.raw))];
   const sheets = [
     { name: 'Figures', columns: ['Group', 'Figure', 'Breakdown', 'Value', 'Unit', 'Period', 'Branches', 'As of (UTC)', 'History read %'], rows: figures },
