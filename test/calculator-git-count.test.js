@@ -204,20 +204,31 @@ test('the test host serves plain names only', async () => {
 });
 
 test('a refused token, a missing repository, a host not allowed, too big or too slow: said, the token never in it, and the folder gone', async () => {
+  // Each case checked on its own, so a folder left behind names the case that left it.
+  const gone = (what) => assert.deepEqual(leftovers(), [], `the folder is gone after ${what}`);
   const wrong = gitSource({ provider: 'github', address: host.url, token: OTHER });
   await assert.rejects(measureRepository({ url: `${host.url}/globex/claims-portal` }, { source: wrong, tmpRoot }), (error) => /refused: check the token/.test(error.message) && !error.message.includes(OTHER));
+  gone('a refused token (git)');
   await assert.rejects(measureRepository({ url: `${host.url}/globex/claims-portal`, fullName: 'globex/claims-portal', id: '1', branch: 'main' }, { source: wrong, engine: 'api', tmpRoot }), (error) => /refused: check the token/.test(error.message) && !error.message.includes(OTHER), 'the API engine says the same');
+  gone('a refused token (API)');
   const source = gitSource({ provider: 'github', address: host.url, token: TOKEN });
   await assert.rejects(measureRepository({ url: `${host.url}/globex/nowhere` }, { source, tmpRoot }), /Not found/);
+  gone('a missing repository');
   await assert.rejects(measureRepository({ url: `${host.url}/globex/claims-portal` }, { source, tmpRoot, allowHost: () => false }), /not counted: connect that host on the Beta page, or add it to SCM_ALLOWED_HOSTS/);
+  gone('a host not allowed');
   await assert.rejects(measureRepository({ url: `${host.url}/globex/claims-portal` }, { source, tmpRoot, limits: { ...GIT_COUNT_LIMITS, repoBytes: 10 } }), /Over \d+ GB/);
+  gone('too big');
   const slow = await startGitHost(root, { tokens: [TOKEN], slow: 3000 });
   try {
     await assert.rejects(measureRepository({ url: `${slow.url}/globex/claims-portal` }, { source: gitSource({ provider: 'github', address: slow.url, token: TOKEN }), tmpRoot, limits: { ...GIT_COUNT_LIMITS, timeoutMs: 500 } }), /Took longer than/);
   } finally {
     await slow.close();
   }
+  gone('the time limit');
   assert.deepEqual(leftovers(), [], 'every folder deleted, also on errors and time limits');
+  // And it stays deleted: git and its helpers were stopped before it went, so none of them writes it back.
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.deepEqual(leftovers(), [], 'nothing left running writes the folder back after a time limit');
   // A folder left by a process that stopped mid-count goes at the next start.
   const stale = fs.mkdtempSync(path.join(tmpRoot, 'mz-git-count-'));
   fs.utimesSync(stale, new Date(Date.now() - 2 * 3600_000), new Date(Date.now() - 2 * 3600_000));

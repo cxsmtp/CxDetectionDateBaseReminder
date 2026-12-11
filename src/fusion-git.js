@@ -69,13 +69,48 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 
 // ---- git ---------------------------------------------------------------------------------------
 
-/** Run git; resolves its output. `signal` stops it (time limit, size limit). */
+// git runs in a process group of its own (not on Windows), so a stop reaches its helpers too (git-remote-http,
+// index-pack): left running, they would write into the folder after it was deleted, and make it again.
+const OWN_GROUP = process.platform !== 'win32';
+const stopped = (stderr = '') => Object.assign(new Error('The operation was aborted'), { name: 'AbortError', code: 'ABORT_ERR', stderr });
+
+/**
+ * Stop `child` and everything it started when `signal` aborts (time limit, size limit). The caller answers only
+ * once the child has closed, so the folder is deleted when nothing can write into it any more. Returns
+ * { aborted(), done() }: whether it was stopped, and the listener's removal.
+ */
+function stopWith(child, signal) {
+  let aborted = false;
+  const stop = () => {
+    aborted = true;
+    try {
+      if (OWN_GROUP && child.pid) process.kill(-child.pid, 'SIGKILL');
+      else child.kill('SIGKILL');
+    } catch {
+      try {
+        child.kill('SIGKILL');
+      } catch {}
+    }
+  };
+  if (signal?.aborted) stop();
+  else signal?.addEventListener('abort', stop, { once: true });
+  return { aborted: () => aborted, done: () => signal?.removeEventListener('abort', stop) };
+}
+
+/** Run git; resolves its output. `signal` stops it (time limit, size limit), and it answers once git has exited. */
 function git(args, { env, signal, maxBuffer = 64 * 1024 * 1024, bin = 'git', input } = {}) {
   return new Promise((resolve, reject) => {
-    const child = execFile(bin, args, { env, signal, maxBuffer, encoding: 'buffer', windowsHide: true }, (error, stdout, stderr) => {
-      if (error) return reject(Object.assign(error, { stderr: stderr?.toString('utf8') ?? '' }));
+    if (signal?.aborted) return reject(stopped());
+    let watch = null;
+    // execFile's callback comes once the process has exited and its output has closed.
+    const child = execFile(bin, args, { env, maxBuffer, encoding: 'buffer', windowsHide: true, detached: OWN_GROUP }, (error, stdout, stderr) => {
+      watch?.done();
+      const text = stderr?.toString('utf8') ?? '';
+      if (watch?.aborted()) return reject(stopped(text));
+      if (error) return reject(Object.assign(error, { stderr: text }));
       resolve(stdout);
     });
+    watch = stopWith(child, signal);
     child.stdin?.on('error', () => {});
     child.stdin?.end(input);
   });
@@ -85,7 +120,9 @@ function git(args, { env, signal, maxBuffer = 64 * 1024 * 1024, bin = 'git', inp
 function readBlobs(dir, oids, onBlob, { env, signal, bin = 'git' } = {}) {
   return new Promise((resolve, reject) => {
     if (!oids.length) return resolve();
-    const child = spawn(bin, ['-C', dir, 'cat-file', '--batch'], { env, signal, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    if (signal?.aborted) return reject(stopped());
+    const child = spawn(bin, ['-C', dir, 'cat-file', '--batch'], { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: OWN_GROUP });
+    const watch = stopWith(child, signal);
     let buf = Buffer.alloc(0);
     let want = null;
     let stderr = '';
@@ -115,8 +152,13 @@ function readBlobs(dir, oids, onBlob, { env, signal, bin = 'git' } = {}) {
       }
     });
     child.stderr.on('data', (d) => (stderr += d).length > 4000 && (stderr = stderr.slice(-4000)));
-    child.on('error', reject);
+    // Errors are answered on 'close' too: only once git has gone may its folder be deleted.
+    let spawnError = null;
+    child.on('error', (error) => (spawnError ??= error));
     child.on('close', (code) => {
+      watch.done();
+      if (watch.aborted()) return reject(stopped(stderr));
+      if (spawnError) return reject(spawnError);
       if (failed) return reject(failed);
       if (code !== 0) return reject(Object.assign(new Error(`git cat-file stopped (${code})`), { stderr }));
       resolve();
