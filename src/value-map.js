@@ -304,6 +304,14 @@ const statusOf = (scan) => {
 // The store: the tenant's history, as far as it has been read
 // ---------------------------------------------------------------------------
 
+/** Snapshots kept: about six weeks at one an hour (each is a few hundred bytes). */
+const SNAPSHOTS_KEPT = 1000;
+const SNAPSHOT_EVERY_MS = 3_600_000;
+/** The dashboard's figures a snapshot keeps (src/value-map.js valueMapView's `dashboard`). */
+export const SNAPSHOT_FIGURES = ['reported', 'fixed', 'changedAway', 'reoccurred', 'open', 'avgFixDays', 'scans', 'failedScans', 'projects', 'activeProjects', 'dormantProjects', 'branches', 'integrations', 'people', 'bots'];
+/** One dashboard's figures, for a snapshot. */
+export const snapshotOf = (dashboard) => Object.fromEntries(SNAPSHOT_FIGURES.map((k) => [k, dashboard?.[k] ?? null]));
+
 const emptyCounts = () => ({ reported: 0, fixed: 0, changedAway: 0, reoccurred: 0, fixDays: 0, fixCount: 0 });
 const addCounts = (into, kind, n = 1) => {
   into[kind] = (into[kind] ?? 0) + n;
@@ -330,6 +338,8 @@ export class ValueMapStore {
       lastWalkAt: raw.lastWalkAt ?? null,
       // How far the reading had got, about once a minute (its pace, and the time left).
       samples: Array.isArray(raw.samples) ? raw.samples.slice(-200) : [],
+      // The figures, timestamped, each time the whole history had been read: { at, walked, scans, primary, all, usage }.
+      snapshots: Array.isArray(raw.snapshots) ? raw.snapshots.slice(-SNAPSHOTS_KEPT) : [],
       // Lines of code of each project's last primary-branch scan: { [projectId]: { scanId, loc, at } }.
       loc: raw.loc && typeof raw.loc === 'object' ? raw.loc : {},
       locReadAt: raw.locReadAt ?? null,
@@ -481,23 +491,34 @@ export class ValueMapStore {
    * other branches. Null when every completed scan has been walked.
    */
   nextScan() {
-    let best = null;
+    return this.nextScans(1)[0] ?? null;
+  }
+
+  /**
+   * The next scans to read, at most `n`, each on a different branch (a branch's scans are read one after another,
+   * oldest first; different branches do not depend on each other, so they are read at once). Primary branches come
+   * first, then the oldest. `busy`: branches being read now ("projectId\u0000branch"), left out.
+   */
+  nextScans(n = 1, { busy = null } = {}) {
+    const found = [];
     for (const [projectId, meta] of Object.entries(this.#index.projects)) {
       if (meta.removed) continue;
       const primary = this.primaryOf(projectId);
+      let p = null;
       for (const [branch, b] of Object.entries(meta.branches)) {
         if (b.walked >= b.completed) continue;
-        const p = this.project(projectId);
-        const scan = p.scans.find((s) => s.b === branch && (s.st === 'Completed' || s.st === 'Partial') && (!b.walkedTo || s.at > b.walkedTo) && !(p.branches[branch]?.walkedIds ?? []).includes(s.id));
+        if (busy?.has(`${projectId}\u0000${branch}`)) continue;
+        p ??= this.project(projectId);
+        const walked = p.branches[branch]?.walkedIds ?? [];
+        const scan = p.scans.find((s) => s.b === branch && (s.st === 'Completed' || s.st === 'Partial') && (!b.walkedTo || s.at > b.walkedTo) && !walked.includes(s.id));
         if (!scan) {
           b.walked = b.completed; // nothing left that can be read (no dates): counted as read
           continue;
         }
-        const rank = branch === primary ? 0 : 1;
-        if (!best || rank < best.rank || (rank === best.rank && String(scan.at) < String(best.scan.at))) best = { projectId, branch, scan, rank };
+        found.push({ projectId, branch, scan, rank: branch === primary ? 0 : 1 });
       }
     }
-    return best;
+    return found.sort((a, b) => a.rank - b.rank || String(a.scan.at).localeCompare(String(b.scan.at))).slice(0, n);
   }
 
   /** One scan's results, compared with the branch's last scan walked: the counters move on. */
@@ -566,6 +587,31 @@ export class ValueMapStore {
     b.walked += 1;
     this.#dirtyIndex = true;
     this.#dirtyProjects.add(projectId);
+  }
+
+  /** The figures kept each time the history had been read, oldest first. */
+  get snapshots() {
+    return this.#index.snapshots ?? [];
+  }
+
+  /**
+   * Keep the figures as they are now, with the time: the first once the whole history has been read, then after
+   * a later reading that changed something, at most one an hour. Returns the snapshot kept, or null.
+   * `take()`: works the figures out ({ primary, all, usage }); called only when a snapshot is due.
+   */
+  snapshotIfDue(take, now = Date.now()) {
+    const p = this.progress();
+    if (!p.scans || p.walked < p.scans) return null;
+    const list = (this.#index.snapshots ??= []);
+    const last = list.at(-1);
+    const projects = Object.values(this.#index.projects).filter((m) => !m.removed).length;
+    const changed = !last || last.walked !== p.walked || last.scans !== p.scans || last.projects !== projects;
+    if (last && (!changed || now - Date.parse(last.at) < SNAPSHOT_EVERY_MS)) return null;
+    const snap = { at: new Date(now).toISOString(), walked: p.walked, scans: p.scans, projects, ...take() };
+    list.push(snap);
+    if (list.length > SNAPSHOTS_KEPT) list.splice(0, list.length - SNAPSHOTS_KEPT);
+    this.#dirtyIndex = true;
+    return snap;
   }
 
   /** How far the reading has got: completed scans walked of all, primary branches apart. */

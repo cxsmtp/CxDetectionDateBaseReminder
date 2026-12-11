@@ -9,8 +9,9 @@
  * are waiting for goes first.
  */
 import { listProjects } from '../cxone/projects.js';
+import { mapWithConcurrency } from '../cxone/client.js';
 import { readUsers } from '../govern/ingest.js';
-import { mergePeople, valueMapView } from '../value-map.js';
+import { SNAPSHOT_FIGURES, mergePeople, snapshotOf, valueMapView } from '../value-map.js';
 import { WINDOW_DAYS, compactAuthors, contributorsByWindow, licenceUsage, readTenantContributors } from '../contributors.js';
 import { logSafe } from './shared.js';
 
@@ -19,6 +20,10 @@ const DAY = 24 * HOUR;
 const SINCE = { all: null, 365: 365, 90: 90, 30: 30 };
 /** A tick's budget: it stops starting new work after this long (it never interrupts a read). */
 const TICK_BUDGET_MS = Math.max(1000, Number(process.env.VALUE_MAP_TICK_MS ?? 45_000) || 45_000);
+/** How many scans' results (each on a different branch), or projects' scan lists, are read at once. */
+const AT_ONCE = Math.min(32, Math.max(1, Number(process.env.VALUE_MAP_CONCURRENCY) || 8));
+/** While history is left to read, the next round starts this soon after the last; once read, a round a minute. */
+const PAUSE_MS = 2_000;
 const SCAN_PAGES = 50;
 
 /**
@@ -33,6 +38,7 @@ export function registerValueMapRoutes(app, d) {
 
   const busy = new Set();
   const nudged = new Set();
+  const failed = new Set(); // tenants whose last round ended in an error
   /** What each tenant's reader is doing now ({ text, at }), and when its last minute's reading ended. */
   const activity = new Map();
   const lastTick = new Map();
@@ -46,7 +52,7 @@ export function registerValueMapRoutes(app, d) {
     const from = meta?.scansReadTo ?? null;
     const all = [];
     for (let page = 0; page < SCAN_PAGES; page += 1) {
-      const body = await client.request('/api/scans', { query: { 'project-id': projectId, limit: 1000, offset: page * 1000, sort: '+created_at', ...(from ? { 'from-date': from } : {}) }, retries: 1, background: true });
+      const body = await client.request('/api/scans', { query: { 'project-id': projectId, limit: 1000, offset: page * 1000, sort: '+created_at', ...(from ? { 'from-date': from } : {}) }, retries: 2, background: true });
       const list = Array.isArray(body?.scans) ? body.scans : [];
       all.push(...list);
       if (list.length < 1000) break;
@@ -57,7 +63,9 @@ export function registerValueMapRoutes(app, d) {
   /** One scan's results (every engine), as Checkmarx One lists them. */
   async function readResults(client, scanId) {
     const rows = [];
-    for await (const row of client.paginate('/api/results/', { itemsKey: 'results', query: { 'scan-id': scanId }, limit: 500, maxItems: 100_000, offsetIsPage: true, parallel: 4 })) rows.push(row);
+    // Background requests: a page someone is waiting for always goes first. Two pages ahead per scan, with
+    // AT_ONCE scans at once, keeps the connection busy without taking all of it.
+    for await (const row of client.paginate('/api/results/', { itemsKey: 'results', query: { 'scan-id': scanId }, limit: 500, maxItems: 100_000, offsetIsPage: true, parallel: 2, background: true })) rows.push(row);
     return rows;
   }
 
@@ -98,10 +106,68 @@ export function registerValueMapRoutes(app, d) {
     valueMap.setContributors({ authors: compactAuthors(r.authors), repos: r.repos, unread: r.unread, errors: r.errors });
   }
 
-  /** A minute's reading of one tenant's history. */
+  /**
+   * The scans' results, AT_ONCE at a time, each reader on a different branch: as soon as one scan is read, its
+   * branch moves on and the reader takes the next scan waiting anywhere (a large scan holds up nobody else).
+   * Primary branches first, oldest scans first. Stops starting new scans when the round's time is up.
+   */
+  async function readHistory(id, client, started) {
+    const reading = new Set(); // branches being read now
+    const reads = new Map(); // what each reader is on, for "Now:"
+    let queue = [];
+    let failure = null;
+    const say = () => {
+      const now = [...reads.values()];
+      if (now.length) doing(id, now.length === 1 ? now[0] : `Reading ${now.length} scans at once: ${now.slice(0, 3).join('; ')}${now.length > 3 ? '; …' : ''}`);
+    };
+    const take = () => {
+      // A queue of the next scans, refilled when used up; a branch is never read twice at once.
+      for (;;) {
+        if (!queue.length) queue = valueMap.nextScans(AT_ONCE * 4, { busy: reading });
+        const next = queue.shift();
+        if (!next) return null;
+        if (!reading.has(`${next.projectId}\u0000${next.branch}`)) return next;
+      }
+    };
+    const reader = async (n) => {
+      while (!failure && Date.now() - started < TICK_BUDGET_MS) {
+        const next = take();
+        if (!next) return;
+        const key = `${next.projectId}\u0000${next.branch}`;
+        reading.add(key);
+        reads.set(n, `${valueMap.index.projects[next.projectId]?.name ?? next.projectId} / ${next.branch || '(no branch)'}, the scan of ${String(next.scan.at ?? '').slice(0, 10)}`);
+        say();
+        try {
+          valueMap.walk(next.projectId, next.branch, next.scan, await readResults(client, next.scan.id));
+        } catch (error) {
+          if (error.status === 404 || error.status === 400) valueMap.skip(next.projectId, next.branch, next.scan); // a scan Checkmarx One no longer has
+          else failure ??= error;
+        } finally {
+          reading.delete(key);
+          reads.delete(n);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, (_, n) => reader(n)));
+    if (failure) throw failure;
+  }
+
+  /** Is there history left to read in this tenant (scans not read yet, or projects whose scans were never listed)? */
+  const historyLeft = () => {
+    const idx = valueMap.index;
+    if (!idx.projectsReadAt) return true;
+    if (Object.values(idx.projects).some((m) => !m.removed && !m.scansReadAt)) return true;
+    const p = valueMap.progress();
+    return p.walked < p.scans && valueMap.nextScans(1).length > 0;
+  };
+
+  /** A round of reading one tenant's history: back to back while history is left, then once a minute. */
   async function tick() {
     const id = tenancy.current().id;
     if (busy.has(id) || !valueMap.started) return;
+    const last = Date.parse(lastTick.get(id) ?? '') || 0;
+    // After a round that failed (Checkmarx One down, a key refused), a minute's pause, never a round every 2 seconds.
+    if (!nudged.has(id) && Date.now() - last < (!failed.has(id) && historyLeft() ? PAUSE_MS : 60_000)) return;
     const session = await resolveAutomationSession();
     if (!session) return;
     busy.add(id);
@@ -115,10 +181,15 @@ export function registerValueMapRoutes(app, d) {
         valueMap.setProjects(await listProjects(client, { maxItems: 20_000 }));
       }
       const due = Object.entries(idx.projects).filter(([, m]) => !m.removed && (forced || older(m.scansReadAt, HOUR, started)));
-      for (const [projectId, meta] of due) {
-        if (Date.now() - started > TICK_BUDGET_MS) break;
-        doing(id, `Listing the scans of ${meta.name}`);
-        await readScans(client, projectId);
+      if (due.length) {
+        let listed = 0;
+        doing(id, `Listing the scans of ${due.length.toLocaleString('en')} projects`);
+        await mapWithConcurrency(due, AT_ONCE, async ([projectId]) => {
+          if (Date.now() - started > TICK_BUDGET_MS) return;
+          await readScans(client, projectId);
+          listed += 1;
+          doing(id, `Listing the scans of the projects: ${listed.toLocaleString('en')} of ${due.length.toLocaleString('en')}`);
+        });
       }
       if (older(idx.usersReadAt, DAY, started)) {
         // The tenant's users (Checkmarx One's IAM): people onboarded. A key that may not list them: initiators only.
@@ -127,20 +198,7 @@ export function registerValueMapRoutes(app, d) {
         if (users) valueMap.setUsers([...users.users.values()]);
         else valueMap.setUsers(idx.users);
       }
-      while (Date.now() - started < TICK_BUDGET_MS) {
-        const next = valueMap.nextScan();
-        if (!next) break;
-        doing(id, `Reading the results of ${idx.projects[next.projectId]?.name ?? next.projectId} / ${next.branch || '(no branch)'}, the scan of ${String(next.scan.at ?? '').slice(0, 10)}`);
-        try {
-          valueMap.walk(next.projectId, next.branch, next.scan, await readResults(client, next.scan.id));
-        } catch (error) {
-          if (error.status === 404 || error.status === 400) {
-            valueMap.skip(next.projectId, next.branch, next.scan); // a scan Checkmarx One no longer has
-            continue;
-          }
-          throw error;
-        }
-      }
+      await readHistory(id, client, started);
       if (older(idx.locReadAt, 6 * HOUR, started)) {
         doing(id, 'Reading the lines of code');
         await readLoc(client);
@@ -149,8 +207,12 @@ export function registerValueMapRoutes(app, d) {
         doing(id, 'Reading who committed, from the git hosts');
         await readContributors(started);
       }
+      // Everything read: the figures are kept with the time, so the next reading can show what changed.
+      if (valueMap.snapshotIfDue(() => figuresNow(new Date()))) doing(id, 'Keeping a snapshot of the figures');
       valueMap.setError('');
+      failed.delete(id);
     } catch (error) {
+      failed.add(id);
       valueMap.setError(`Checkmarx One: ${String(error.message).slice(0, 300)}`);
       console.warn(`[value map] ${logSafe(String(error.message))}`);
     } finally {
@@ -162,10 +224,11 @@ export function registerValueMapRoutes(app, d) {
     }
   }
 
+  // Checked every few seconds: a tenant with history left gets its next round straight away, the others once a minute.
   setInterval(() => {
     if (!productActive()) return;
     tenancy.each(() => tick().catch((error) => console.warn(`[value map] ${logSafe(String(error.message))}`)));
-  }, 60_000).unref?.();
+  }, PAUSE_MS).unref?.();
 
   const guard = [requireFeature('valueMap'), requirePermission('findings.fetch')];
 
@@ -202,6 +265,46 @@ export function registerValueMapRoutes(app, d) {
     };
   }
 
+  /** The people, one each, and the AI figures: what every view of Value Map is worked out from. */
+  function inputs() {
+    const idx = valueMap.index;
+    const people = mergePeople({ users: idx.users, initiators: idx.initiators, addressOf: (u) => knownAddresses.get(u) });
+    let ai = null;
+    try {
+      ai = impactFor({ days: 'all' });
+    } catch {}
+    return { people, ai };
+  }
+
+  /** The figures a snapshot keeps: since the first scan, primary branches and all branches, and the licence usage. */
+  function figuresNow(now) {
+    const { people, ai } = inputs();
+    const of = (branches) => snapshotOf(valueMapView(valueMap, { since: null, branches, people, ai, now }).dashboard);
+    const u = usageOf(90, now.getTime()).licence;
+    return { primary: of('primary'), all: of('all'), usage: { developers: u.known ? u.developers : null, counted: u.counted ?? null, pct: u.pct ?? null } };
+  }
+
+  /**
+   * What changed: the figures now against the latest snapshot that differs from them (the reading before the last
+   * change), for the branches chosen. Only for "since the first scan", which is what snapshots keep.
+   */
+  function changeOf(dashboard, branches) {
+    const list = valueMap.snapshots;
+    const now = snapshotOf(dashboard);
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const then = list[i][branches];
+      if (!then) continue;
+      const diff = Object.fromEntries(SNAPSHOT_FIGURES.filter((k) => typeof now[k] === 'number' && typeof then[k] === 'number' && now[k] !== then[k]).map((k) => [k, Math.round((now[k] - then[k]) * 10) / 10]));
+      if (Object.keys(diff).length) return { at: list[i].at, by: diff };
+    }
+    return null;
+  }
+
+  app.get('/api/labs/value-map/snapshots', ...guard, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ snapshots: valueMap.snapshots });
+  });
+
   app.get('/api/labs/value-map', ...guard, (req, res) => {
     res.set('Cache-Control', 'no-store');
     // Opening it is what starts the reading of the tenant's history (nothing is read before).
@@ -214,16 +317,14 @@ export function registerValueMapRoutes(app, d) {
     const since = Object.hasOwn(SINCE, String(req.query.since)) ? SINCE[String(req.query.since)] : null;
     const now = new Date();
     const idx = valueMap.index;
-    const people = mergePeople({ users: idx.users, initiators: idx.initiators, addressOf: (u) => knownAddresses.get(u) });
-    let ai = null;
-    try {
-      ai = impactFor({ days: 'all' });
-    } catch {}
+    const { people, ai } = inputs();
     const days = WINDOW_DAYS.includes(Number(req.query.window)) ? Number(req.query.window) : 90;
     const view = valueMapView(valueMap, { since: since ? new Date(now.getTime() - since * DAY).toISOString() : null, branches: req.query.branches === 'all' ? 'all' : 'primary', people, ai, now });
     // How far the reading has got, step by step, with its pace and the time left (the bar at the bottom of the page).
     valueMap.sample(now.getTime());
     view.progress.detail = valueMap.progressDetail({ now: now.getTime(), activity: activity.get(tenancy.current().id) ?? null, lastTickAt: lastTick.get(tenancy.current().id) ?? null });
+    const list = valueMap.snapshots;
+    view.snapshots = { count: list.length, first: list[0]?.at ?? null, last: list.at(-1)?.at ?? null, change: since ? null : changeOf(view.dashboard, view.branches) };
     res.json({
       ...view,
       usage: usageOf(days, now.getTime()),

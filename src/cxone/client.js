@@ -361,11 +361,13 @@ export class CxClient {
    * shared limit on calls to Checkmarx One), and handed out in order. The end
    * is where it always was: the total, or the first short page.
    */
-  async *paginate(path, { query = {}, itemsKey, limit = 100, maxItems = 10_000, offsetIsPage = false, parallel = PAGES_AT_ONCE, gate = null } = {}) {
+  async *paginate(path, { query = {}, itemsKey, limit = 100, maxItems = 10_000, offsetIsPage = false, parallel = PAGES_AT_ONCE, gate = null, background = false } = {}) {
     let offset = 0;
     let fetched = 0;
     // `gate`: a Semaphore the caller shares between many reads (a fetch's pages), on top of the connection's own limit.
-    const read = (at) => (gate ? gate.run(() => this.request(path, { query: { ...query, offset: at, limit } })) : this.request(path, { query: { ...query, offset: at, limit } }));
+    // `background`: each page waits behind anything people are waiting for (the connection's low lane).
+    const one = (at) => this.request(path, { query: { ...query, offset: at, limit }, background });
+    const read = (at) => (gate ? gate.run(() => one(at)) : one(at));
 
     while (fetched < maxItems) {
       const page = await read(offset);
