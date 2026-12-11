@@ -8,6 +8,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 
 | Version | Requests/s, failed | Report opens p95 | Triage polls p95 | Tests | Dependencies | Checkmarx One |
 | --- | --- | --- | --- | --- | --- | --- |
+| MZ-01.01.31 | 514 and 499/s, 0 (main 505, 522 and 504, 0; three main runs, four branch runs) | 4.4 and 5.0 s (3.5, 5.3 and 5.7 s) | 253 and 211 ms (186, 180 and 414 ms) | 1,317 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.30 | 506 and 500/s, 0 (main 510 and 504, 0; two pairs, the same server code) | 3.6 and 4.7 s (2.4 and 3.9 s) | 227 and 164 ms (209 and 228 ms) | 1,305 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.29 | 481 and 468/s, 0 and 22 (main 469 and 469, 0; two pairs on a busy host, a 17 s stall in the second branch run) | 5.2 and 11.6 s (11.1 and 7.6 s) | 1.3 and 1.5 s (1.8 and 1.8 s) | 1,305 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.28 | 515 and 495/s, 0 (main 492 and 490, 0; two pairs, the same server code) | 3.2 and 6.0 s (8.6 and 5.2 s) | 302 and 608 ms (421 and 231 ms) | 1,301 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
@@ -116,6 +117,14 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.25 | 501/s, 0 | 6.2 s | 689 ms | 331 | 0 | Scan 0d6b0f2e: SAST 4 / 19 / 38 / 77 + 5 API; fixed in MZ-01.00.26 |
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
+
+## MZ-01.01.31 — 2026-12-11 16:21 UTC · [#153](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/153)
+
+- **A cap on Value Map's requests to Checkmarx One.** Value Map counts every request it sends to Checkmarx One (each page of results, each list, each retry) over a rolling 5 minutes, and never sends more than the cap: 5,000 by default, half of a 10,000 per 5 minutes tenant limit. At the cap it waits for room and the bar says so in amber; nothing fails. An Admin changes it on the bar (0 for none, or 100 to 100,000), and each change is in the audit log. What people open in the app is never held back by it.
+- **The live count on the bar.** Under the bar, everyone sees the requests Value Map sent in the last 5 minutes against the cap.
+- **Download data.** A new Value Map tab: tick the figures you want (28 in 8 groups, people onboarded among them) and download one Excel workbook. Sheet 1 has the figures with their period and branches. Sheet 2 has how each is calculated: definition, formula, the Checkmarx One API it comes from, and how to work it out again from the raw sheets. The sheets after it hold the raw records (scans, projects, branches, findings by month, open issues, people, users, bots, developers, lines of code, snapshots), with filters on.
+- **Periods in whole months, said plainly.** "Last 30 days" (and 90 days, 12 months) on Value Map counts whole months, from the first day of the month the period begins in. The workbook says so in its period column and its raw sheets.
+- **Status.** 1,317 tests pass (one is skipped when run as root and passes in CI), with 20 that drive the page in Chromium. `npm audit --omit=dev` finds nothing. The tests work each findings, scans, integrations, projects and people figure out again from its raw sheet and check they match. Benchmark: 514 and 499 requests a second against main's 505, 522 and 504, no failed request; the tails within main's own spread (see docs/performance.md). No new Checkmarx One scan: the connector used for scans needs signing in again.
 
 ## MZ-01.01.30 — 2026-12-11 15:50 UTC · [#152](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/152)
 
