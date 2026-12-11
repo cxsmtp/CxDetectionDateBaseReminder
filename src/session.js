@@ -65,7 +65,8 @@ export class SessionStore {
     const integration = () => {
       const target = link();
       if (!target) {
-        throw Object.assign(new Error('Checkmarx One is not connected on this server yet. An administrator connects it under Settings → Connection.'), { status: 503 });
+        // A setup state, not a failure: no error count, no support case (src/server.js), and pages ask again rarely.
+        throw Object.assign(new Error('Checkmarx One is not connected on this server yet. An administrator connects it under Settings → Connection.'), { status: 503, code: 'not-connected' });
       }
       return target;
     };

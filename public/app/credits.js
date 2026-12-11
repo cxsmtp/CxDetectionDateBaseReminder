@@ -13,20 +13,29 @@ import { spendText } from './reports.js';
 // ---------------------------------------------------------------------------
 
 const CREDIT_REFRESH_MS = 15_000;
+/** A tenant without a Checkmarx One connection: the pool is asked for again only this often. */
+const NOT_CONNECTED_REFRESH_MS = 5 * 60_000;
 export let creditTimer = null;
 const periodText = (pool) => (pool.period === 'all' ? 'one pool, does not refill' : 'refills on the 1st of each month (UTC)');
 
 export async function loadPool({ fresh = false } = {}) {
   clearTimeout(creditTimer);
   if ($('page-settings').hidden) return;
+  let wait = CREDIT_REFRESH_MS;
   try {
-    const data = await api(fresh ? '/api/credits?fresh=1' : '/api/credits');
+    const data = await api(fresh ? '/api/credits?fresh=1' : '/api/credits', { quiet: true });
     renderPool(data);
   } catch (error) {
     if (handleAuthLoss(error)) return;
-    $('pool-view').innerHTML = `<p class="status error">${escapeHtml(error.message)}</p>`;
+    if (error.body?.code === 'not-connected') {
+      // Nothing to show until an Admin connects Checkmarx One for this tenant: said once, asked again every few minutes.
+      $('pool-view').innerHTML = `<p class="status">${escapeHtml(error.message)}</p>`;
+      wait = NOT_CONNECTED_REFRESH_MS;
+    } else {
+      $('pool-view').innerHTML = `<p class="status error">${escapeHtml(error.message)}</p>`;
+    }
   }
-  creditTimer = setTimeout(loadPool, CREDIT_REFRESH_MS);
+  creditTimer = setTimeout(loadPool, wait);
 }
 
 /** Pool meter + tiles: used (triage / remediation), left, given to projects, free to give. */
