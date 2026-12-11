@@ -225,7 +225,7 @@ Both are made in the browser from the figures on the page. Nothing is sent anywh
 
 ## Download data
 
-**Download data** (from MZ-01.01.32) saves the figures you choose as one workbook, `value-map-data-<time>.xlsx`, for Excel, LibreOffice or Google Sheets. It is written by the MissionZero server itself, with nothing sent anywhere else.
+**Download data** (from MZ-01.01.31) saves the figures you choose as one workbook, `value-map-data-<time>.xlsx`, for Excel, LibreOffice or Google Sheets. It is written by the MissionZero server itself, with nothing sent anywhere else.
 
 **Choosing.** A checkbox for each figure, in groups: Findings, People, Scans, Projects & branches, Integrations, Developers & licence, AI and Snapshots. All are chosen at first; a group's own box chooses or clears the whole group. The figures follow **Since** and **Branches** at the top of the page, as the dashboard does.
 

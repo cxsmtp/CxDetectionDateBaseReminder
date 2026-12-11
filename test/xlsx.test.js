@@ -1,4 +1,4 @@
-// The .xlsx writer behind Value Map's "Download data" (from MZ-01.01.32): a real workbook, with text kept as text.
+// The .xlsx writer behind Value Map's "Download data" (from MZ-01.01.31): a real workbook, with text kept as text.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

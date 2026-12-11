@@ -1,4 +1,4 @@
-// Labs → Value Map → Download data (from MZ-01.01.32): the figures chosen as one workbook. Every figure can be worked
+// Labs → Value Map → Download data (from MZ-01.01.31): the figures chosen as one workbook. Every figure can be worked
 // out again from its raw sheet exactly as "How it is calculated" says: checked here for each one, both ways of counting
 // branches, and a period.
 import test from 'node:test';
