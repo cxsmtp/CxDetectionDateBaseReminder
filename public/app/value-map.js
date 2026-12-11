@@ -6,7 +6,7 @@ import { api, handleAuthLoss, helpTip, toast } from './core.js';
 import { csvText, save, stamp } from '../labs-common.js';
 import { SLIDES, drawValueSlides, valuePdf, valuePptx } from './value-slides.js';
 
-const vm = { data: null, timer: null, previews: [], snapshots: null, snapshotsKey: '' };
+const vm = { data: null, timer: null, previews: [], snapshots: null, snapshotsKey: '', picked: null, downloadKey: '' };
 const n0 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 }));
 const n1 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 }));
 const many = (n, one, more = `${one}s`) => `${n0(n)} ${Number(n) === 1 ? one : more}`;
@@ -132,6 +132,7 @@ function render() {
   const p = v.progress;
   const u = v.usage?.licence ?? {};
   renderStatus(v);
+  renderDownload(v);
   // How far the history has been read (the bar at the bottom says more).
   $('vm-progress').innerHTML = !p.scans
     ? `<span>${v.error ? escapeHtml(v.error) : 'Reading the tenant\'s projects and scans from Checkmarx One… the figures fill in as it goes.'}</span>`
@@ -382,6 +383,71 @@ async function buildSlides() {
   return { pages: await drawValueSlides(vm.data, chosen, meta), name: `${(meta.customer || 'Checkmarx').replace(/[^\w.-]+/g, '_')}_Value-Map_${stamp()}` };
 }
 
+/**
+ * Download data: a checkbox for each figure, by group (all chosen at first), and one workbook: the figures, how each
+ * is worked out, and the raw records behind them. Drawn once; the page's refreshes only update the line under it.
+ */
+function renderDownload(v) {
+  const box = $('vm-download');
+  const groups = v.downloads ?? [];
+  if (!box || !groups.length) return;
+  const all = groups.flatMap((g) => g.items.map((i) => i.id));
+  vm.picked ??= new Set(all);
+  const key = all.join(',');
+  if (vm.downloadKey !== key) {
+    vm.downloadKey = key;
+    const item = (i) => `<label class="vm-dl-item"><input type="checkbox" data-vm-pick="${escapeHtml(i.id)}"${vm.picked.has(i.id) ? ' checked' : ''}><span>${escapeHtml(i.label)}<small>${escapeHtml(i.raw.length ? i.raw.join(', ') : 'no raw sheet')}</small></span></label>`;
+    box.innerHTML = `<div class="vm-dl-bar"><span class="hint" id="vm-dl-scope"></span><span class="vm-dl-actions"><button type="button" class="sm" data-vm-pick-all="1">Select all</button><button type="button" class="sm" data-vm-pick-all="0">Clear</button></span></div>`
+      + `<div class="vm-dl-groups">${groups.map((g, n) => `<fieldset class="vm-dl-group"><legend><label><input type="checkbox" data-vm-pick-group="${n}"> ${escapeHtml(g.group)}</label></legend>${g.items.map(item).join('')}</fieldset>`).join('')}</div>`
+      + `<div class="vm-dl-sum"><span id="vm-dl-sheets"></span><button type="button" class="primary" id="vm-dl-go">Download workbook</button></div>`
+      + `<p class="hint">One .xlsx file for Excel, LibreOffice or Google Sheets. <b>Figures</b>: each figure chosen, with its period and branches. <b>How it is calculated</b>: its definition, formula, where it comes from in Checkmarx One, and how to work it out again from the raw sheets. <b>Raw</b>: every record behind the figures chosen, with filters on. Findings fixed, changed away and reoccurred are kept as counts per project, branch and month, not one row per issue.</p>`;
+  }
+  downloadSummary(v);
+}
+
+/** The line under the checkboxes: what the figures cover, and the sheets the workbook will have. */
+function downloadSummary(v = vm.data) {
+  if (!v?.downloads || !$('vm-dl-sheets')) return;
+  const groups = v.downloads;
+  for (const [n, g] of groups.entries()) {
+    const box = document.querySelector(`[data-vm-pick-group="${n}"]`);
+    const on = g.items.filter((i) => vm.picked.has(i.id)).length;
+    if (box) Object.assign(box, { checked: on === g.items.length, indeterminate: on > 0 && on < g.items.length });
+  }
+  const items = groups.flatMap((g) => g.items).filter((i) => vm.picked.has(i.id));
+  const raw = [...new Set(items.flatMap((i) => i.raw))];
+  const since = $('vm-since').selectedOptions?.[0]?.textContent ?? 'the first scan';
+  const p = v.progress;
+  $('vm-dl-scope').innerHTML = `Figures for <b>since ${escapeHtml(since)}</b> · <b>${$('vm-branches').value === 'all' ? 'all' : 'primary'}</b> branches (change these at the top).${p.scans && !p.done ? ` History read: <b>${n1((p.walked / p.scans) * 100)}%</b>; the figures so far, and the workbook says so.` : ''}`;
+  const chip = (name, cls) => `<span class="vm-dl-chip ${cls}">${escapeHtml(name)}</span>`;
+  $('vm-dl-sheets').innerHTML = items.length
+    ? `${items.length} ${items.length === 1 ? 'choice' : 'choices'} → sheets: ${chip('Figures', 's1')}${chip('How it is calculated', 's2')}${raw.map((r) => chip(r, 's3')).join('')}`
+    : 'Choose at least one figure.';
+  $('vm-dl-go').disabled = !items.length;
+}
+
+async function downloadData(button) {
+  const ids = vm.data.downloads.flatMap((g) => g.items.map((i) => i.id)).filter((id) => vm.picked.has(id));
+  if (!ids.length) return;
+  button.disabled = true;
+  const label = button.textContent;
+  button.textContent = 'Preparing…';
+  try {
+    const r = await fetch(`/api/labs/value-map/export?items=${encodeURIComponent(ids.join(','))}&since=${encodeURIComponent($('vm-since').value)}&branches=${encodeURIComponent($('vm-branches').value)}`, { credentials: 'same-origin' });
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({}));
+      throw Object.assign(new Error(body.error || `The download failed: ${r.status}`), { status: r.status });
+    }
+    const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? `value-map-data-${stamp()}.xlsx`;
+    download(await r.blob(), name);
+  } catch (error) {
+    if (!handleAuthLoss(error)) toast(error.message, 'error');
+  } finally {
+    button.textContent = label;
+    button.disabled = false;
+  }
+}
+
 function download(blob, name) {
   const url = URL.createObjectURL(blob);
   Object.assign(document.createElement('a'), { href: url, download: name }).click();
@@ -445,6 +511,16 @@ export function wireValueMap() {
   }, true);
   page.addEventListener('change', (event) => {
     if (event.target.id === 'vm-window') loadValueMap();
+    const pick = event.target.closest?.('[data-vm-pick], [data-vm-pick-group]');
+    if (pick && vm.data?.downloads) {
+      const ids = pick.dataset.vmPick ? [pick.dataset.vmPick] : vm.data.downloads[Number(pick.dataset.vmPickGroup)].items.map((i) => i.id);
+      for (const id of ids) pick.checked ? vm.picked.add(id) : vm.picked.delete(id);
+      for (const id of ids) {
+        const box = document.querySelector(`[data-vm-pick="${CSS.escape(id)}"]`);
+        if (box) box.checked = pick.checked;
+      }
+      downloadSummary();
+    }
     if (event.target.id === 'vm-speed') setReading({ speed: event.target.value }).finally(() => event.target.blur());
     if (event.target.id === 'vm-cap') {
       const cap = Number(event.target.value);
@@ -456,6 +532,20 @@ export function wireValueMap() {
     }
   });
   page.addEventListener('click', async (event) => {
+    const pickAll = event.target.closest('[data-vm-pick-all]');
+    if (pickAll && vm.data?.downloads) {
+      const on = pickAll.dataset.vmPickAll === '1';
+      for (const box of document.querySelectorAll('[data-vm-pick]')) {
+        box.checked = on;
+        on ? vm.picked.add(box.dataset.vmPick) : vm.picked.delete(box.dataset.vmPick);
+      }
+      downloadSummary();
+      return;
+    }
+    if (event.target.closest('#vm-dl-go')) {
+      downloadData(event.target.closest('#vm-dl-go'));
+      return;
+    }
     const pause = event.target.closest('#vm-pause');
     if (pause) {
       pause.disabled = true;

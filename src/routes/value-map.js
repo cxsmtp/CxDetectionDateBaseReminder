@@ -15,6 +15,8 @@ import { listProjects } from '../cxone/projects.js';
 import { mapWithConcurrency } from '../cxone/client.js';
 import { readUsers } from '../govern/ingest.js';
 import { RequestMeter } from '../cxone/request-meter.js';
+import { EXPORT_IDS, exportCatalog, valueMapSheets } from '../value-map-export.js';
+import { writeXlsx } from '../xlsx.js';
 import { REQUEST_CAP_MAX, REQUEST_CAP_MIN, SNAPSHOT_FIGURES, mergePeople, snapshotOf, validCap, valueMapView } from '../value-map.js';
 import { WINDOW_DAYS, compactAuthors, contributorsByWindow, licenceUsage, readTenantContributors } from '../contributors.js';
 import { logSafe } from './shared.js';
@@ -444,6 +446,27 @@ export function registerValueMapRoutes(app, d) {
     res.send(text || `${JSON.stringify({ at: new Date().toISOString(), event: 'empty', note: 'Nothing read yet: the log starts when Value Map is first opened.' })}\n`);
   });
 
+  /**
+   * Download data: the figures chosen (?items=reported,people,…), with how each is worked out and the raw records
+   * behind them, as one .xlsx. The figures follow ?since= and ?branches= as the page does.
+   */
+  app.get('/api/labs/value-map/export', ...guard, (req, res) => {
+    const ids = [...new Set(String(req.query.items ?? '').split(',').map((x) => x.trim()).filter((x) => EXPORT_IDS.includes(x)))];
+    if (!ids.length) return res.status(400).json({ error: `Choose at least one figure: ${EXPORT_IDS.join(', ')}.` });
+    const sinceDays = Object.hasOwn(SINCE, String(req.query.since)) ? SINCE[String(req.query.since)] : null;
+    const now = new Date();
+    const { people, ai } = inputs();
+    const view = valueMapView(valueMap, { since: sinceDays ? new Date(now.getTime() - sinceDays * DAY).toISOString() : null, branches: req.query.branches === 'all' ? 'all' : 'primary', people, ai, now });
+    const sheets = valueMapSheets(ids, { store: valueMap, view, people, usage: usageOf(90, now.getTime()), now, sinceDays, progress: valueMap.progress() });
+    const file = writeXlsx(sheets, { at: now, title: 'Value Map data' });
+    valueMap.log('data downloaded', { figures: ids, sheets: sheets.map((x) => `${x.name} (${x.rows.length})`), by: req.user?.email ?? '' });
+    const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    res.set('Cache-Control', 'no-store');
+    res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.set('Content-Disposition', `attachment; filename="value-map-data-${stamp}.xlsx"`);
+    res.send(file);
+  });
+
   app.get('/api/labs/value-map/snapshots', ...guard, (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ snapshots: valueMap.snapshots });
@@ -473,6 +496,7 @@ export function registerValueMapRoutes(app, d) {
     view.snapshots = { count: list.length, first: list[0]?.at ?? null, last: list.at(-1)?.at ?? null, change: since ? null : changeOf(view.dashboard, view.branches) };
     res.json({
       ...view,
+      downloads: exportCatalog(),
       usage: usageOf(days, now.getTime()),
       licenceSettings: { licensed: idx.licence.licensed, locPerDeveloper: idx.licence.locPerDeveloper, bots: idx.licence.bots ?? [] },
     });

@@ -4849,6 +4849,22 @@ td .vm-sev { display: inline-flex; width: 70px; vertical-align: middle; margin: 
 .vm-control select { font-size: 12px; padding-block: 2px; }
 .vm-control input[type="number"] { width: 7.5em; font-size: 12px; padding-block: 2px; font-variant-numeric: tabular-nums; }
 .vm-capped { color: var(--warn); font-weight: 600; }
+/* Value Map → Download data: a checkbox per figure, by group; the sheets the workbook will have. */
+.vm-dl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
+.vm-dl-actions { display: inline-flex; gap: 6px; margin-inline-start: auto; }
+.vm-dl-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.vm-dl-group { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px 10px; margin: 0; min-width: 0; }
+.vm-dl-group legend { font-weight: 600; font-size: 12.5px; padding: 0 4px; }
+.vm-dl-group legend label, .vm-dl-item { display: flex; align-items: flex-start; gap: 7px; }
+.vm-dl-item { font-size: 13px; padding: 2px 0; cursor: pointer; }
+.vm-dl-item input { margin-top: 3px; }
+.vm-dl-item small { display: block; color: var(--muted); font-size: 11.5px; }
+.vm-dl-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+.vm-dl-sum #vm-dl-go { margin-inline-start: auto; }
+.vm-dl-chip { display: inline-block; border: 1px solid var(--border); border-radius: 6px; padding: 1px 7px; margin: 0 3px 3px 0; color: var(--text); background: var(--surface); }
+.vm-dl-chip.s1 { border-color: var(--accent); }
+.vm-dl-chip.s2 { border-color: var(--ok, var(--accent)); }
+.vm-dl-chip.s3 { border-color: var(--warn); }
 .vm-paused { color: var(--warn); }
 .vm-status.is-paused .vm-status-bar i { background: var(--warn); }
 .vm-reading .status { font-size: 11.5px; }
