@@ -232,6 +232,8 @@ function renderStatus(v) {
     return;
   }
   box.hidden = false;
+  // Someone is choosing the speed: the bar is drawn again on the next refresh, not under their hand.
+  if (document.activeElement?.id === 'vm-speed') return;
   const current = d.steps.find((x) => !x.done);
   const figure = (x) => {
     if (x.id === 'results') return `${n0(x.count)} / ${x.estimated ? '~' : ''}${n0(x.of)}${x.primary?.of ? ` <small>(primary ${n0(x.primary.count)} / ${n0(x.primary.of)})</small>` : ''}`;
@@ -245,8 +247,14 @@ function renderStatus(v) {
   const line = d.done
     ? `<span><b>Up to date.</b> The whole history is read: ${n0(v.progress.walked)} scans of ${n0(v.dashboard.projects)} projects. New scans are read every hour${d.lastTickAt ? `; last read ${ago(d.lastTickAt)}` : ''}.</span>`
     : `<span><b>${n1(d.percent)}%</b> read</span><span>${left ? `about <b>${left}</b> left` : 'working out the time left (a few minutes of reading first)'}${pace ? ` at ${pace}` : ''}</span><span class="vm-now">${d.activity ? `Now: ${escapeHtml(d.activity.text)}` : `Next reading within a minute${d.lastTickAt ? ` (last ${ago(d.lastTickAt)})` : ''}`}</span>`;
+  const c = d.control ?? { paused: false, speed: 'full' };
+  const pausedLine = c.paused ? `<span class="vm-paused"><b>Paused</b>${c.by ? ` by ${escapeHtml(c.by)}` : ''}${c.at ? ` ${ago(c.at)}` : ''}: nothing is read from Checkmarx One until reading is resumed.</span>` : '';
+  const controls = c.canChange
+    ? `<span class="vm-control"><button type="button" class="sm${c.paused ? ' primary' : ''}" id="vm-pause" data-paused="${c.paused ? '1' : '0'}">${c.paused ? 'Resume reading' : 'Pause reading'}</button><label>Speed <select id="vm-speed"><option value="full"${c.speed === 'full' ? ' selected' : ''}>Full: ${n0(c.readers && c.speed === 'full' ? c.readers : 8)} at once</option><option value="gentle"${c.speed === 'gentle' ? ' selected' : ''}>Gentle: 2 at once, a round a minute</option></select></label></span>`
+    : `<span class="vm-control hint">${c.paused ? '' : c.speed === 'gentle' ? 'Reading gently (2 at once).' : ''}</span>`;
   box.classList.toggle('is-done', d.done);
-  box.innerHTML = `<div class="vm-status-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${d.percent}" aria-label="History read"><i style="width:${d.percent}%"></i></div><div class="vm-status-line">${line}${d.startedAt ? `<span class="vm-since">Started ${escapeHtml(new Date(d.startedAt).toLocaleString())}</span>` : ''}<a class="vm-log" href="/api/labs/value-map/log" download title="Every scan read or failed (with Checkmarx One's answer), each round, each scan set aside and each snapshot, with their times: one JSON line each">Download log</a></div><ol class="vm-steps">${steps}</ol>${readingLine(d)}`;
+  box.classList.toggle('is-paused', Boolean(c.paused));
+  box.innerHTML = `<div class="vm-status-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${d.percent}" aria-label="History read"><i style="width:${d.percent}%"></i></div><div class="vm-status-line">${c.paused ? pausedLine : line}${controls}${d.startedAt ? `<span class="vm-since">Started ${escapeHtml(new Date(d.startedAt).toLocaleString())}</span>` : ''}<a class="vm-log" href="/api/labs/value-map/log" download title="Every scan read or failed (with Checkmarx One's answer), each round, each scan set aside and each snapshot, with their times: one JSON line each">Download log</a></div><ol class="vm-steps">${steps}</ol>${readingLine(d)}`;
 }
 
 /**
@@ -392,6 +400,17 @@ function csvFor(tab) {
   return [];
 }
 
+/** Pause or resume the reading, or change its speed (an Admin's; in the audit log), then show it at once. */
+async function setReading(change) {
+  try {
+    const r = await api('/api/labs/value-map/reading', { method: 'PUT', body: JSON.stringify(change) });
+    toast(change.paused === true ? 'Value Map paused: nothing more is read from Checkmarx One until you resume.' : change.paused === false ? 'Value Map resumed reading.' : `Value Map now reads at ${r.speed} speed.`);
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+  await loadValueMap({ quiet: true });
+}
+
 export function wireValueMap() {
   for (const id of ['vm-since', 'vm-branches']) $(id).addEventListener('change', () => loadValueMap());
   $('vm-refresh').addEventListener('click', async () => {
@@ -421,8 +440,15 @@ export function wireValueMap() {
   }, true);
   page.addEventListener('change', (event) => {
     if (event.target.id === 'vm-window') loadValueMap();
+    if (event.target.id === 'vm-speed') setReading({ speed: event.target.value }).finally(() => event.target.blur());
   });
   page.addEventListener('click', async (event) => {
+    const pause = event.target.closest('#vm-pause');
+    if (pause) {
+      pause.disabled = true;
+      await setReading({ paused: pause.dataset.paused !== '1' });
+      return;
+    }
     const csv = event.target.closest('[data-vm-csv]');
     if (csv && vm.data) save(`value-map-${csv.dataset.vmCsv}-${stamp()}.csv`, csvText(csvFor(csv.dataset.vmCsv)), 'text/csv');
     const button = event.target.closest('#vm-preview, #vm-pptx, #vm-pdf');

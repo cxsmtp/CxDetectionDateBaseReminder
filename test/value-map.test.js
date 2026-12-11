@@ -241,3 +241,14 @@ test('snapshots: kept once the whole history is read, then after a reading that 
   // Only the figures it is meant to keep.
   assert.deepEqual(Object.keys(second.primary).sort(), ['activeProjects', 'avgFixDays', 'bots', 'branches', 'changedAway', 'dormantProjects', 'failedScans', 'fixed', 'integrations', 'open', 'people', 'projects', 'reoccurred', 'reported', 'scans']);
 });
+
+test('a pause and the speed are kept across restarts; an unknown speed is refused', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'value-map-control-'));
+  const store = new ValueMapStore({ dir });
+  assert.deepEqual([store.control.paused, store.control.speed], [false, 'full']);
+  store.setControl({ paused: true, speed: 'gentle' }, 'admin@acme.io', new Date('2026-12-11T12:00:00Z'));
+  store.setControl({ speed: 'warp' }, 'admin@acme.io');
+  store.flush();
+  const again = new ValueMapStore({ dir });
+  assert.deepEqual([again.control.paused, again.control.speed, again.control.by], [true, 'gentle', 'admin@acme.io']);
+});

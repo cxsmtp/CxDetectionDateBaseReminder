@@ -304,6 +304,8 @@ const statusOf = (scan) => {
 // The store: the tenant's history, as far as it has been read
 // ---------------------------------------------------------------------------
 
+/** How fast Value Map reads: full (many at once, back to back) or gentle (two at once, a short round a minute). */
+export const READING_SPEEDS = ['full', 'gentle'];
 const READING_LOG = 'reading.log';
 const READING_LOG_OLD = 'reading.1.log';
 const LOG_BYTES = 5 * 1024 * 1024;
@@ -345,6 +347,8 @@ export class ValueMapStore {
       snapshots: Array.isArray(raw.snapshots) ? raw.snapshots.slice(-SNAPSHOTS_KEPT) : [],
       // Scans whose results Checkmarx One would not give after three tries: counted as read, kept apart, the last few named.
       setAside: raw.setAside && typeof raw.setAside === 'object' ? raw.setAside : { count: 0, last: [] },
+      // An Admin's hand on the reading: paused (nothing read from Checkmarx One), and how fast (full or gentle).
+      control: raw.control && typeof raw.control === 'object' ? { paused: raw.control.paused === true, speed: READING_SPEEDS.includes(raw.control.speed) ? raw.control.speed : 'full', by: String(raw.control.by ?? ''), at: raw.control.at ?? null } : { paused: false, speed: 'full', by: '', at: null },
       // Lines of code of each project's last primary-branch scan: { [projectId]: { scanId, loc, at } }.
       loc: raw.loc && typeof raw.loc === 'object' ? raw.loc : {},
       locReadAt: raw.locReadAt ?? null,
@@ -377,6 +381,26 @@ export class ValueMapStore {
 
   get started() {
     return Boolean(this.#index.startedAt);
+  }
+
+  /** Paused or not, and how fast: an Admin's choice, kept across restarts. */
+  get control() {
+    return this.#index.control ?? { paused: false, speed: 'full', by: '', at: null };
+  }
+
+  /** Pause or resume the reading, or change its speed ('full' or 'gentle'). Returns the control as it is now. */
+  setControl({ paused, speed } = {}, by = '', now = new Date()) {
+    const c = this.control;
+    const next = {
+      paused: typeof paused === 'boolean' ? paused : c.paused,
+      speed: READING_SPEEDS.includes(speed) ? speed : c.speed,
+      by,
+      at: now.toISOString(),
+    };
+    this.#index.control = next;
+    this.#dirtyIndex = true;
+    this.log(next.paused !== c.paused ? (next.paused ? 'reading paused' : 'reading resumed') : 'reading speed', { speed: next.speed, by });
+    return next;
   }
 
   /** Start reading the tenant's history (the first time someone opens Value Map). */
