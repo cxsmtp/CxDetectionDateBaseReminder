@@ -437,6 +437,8 @@ Every change is benchmarked on main before it and on its branch after it: 3000 p
 | **MZ-01.01.27** (20ba2a9) | 2 | 12.8, 10.6 s / 0 | 62,058, 62,377 / **0** | **488, 496** | 60, 54 / **6,467, 5,271 ms** | 16, 12 / **916, 557 ms** | none |
 | MZ-01.01.27 (main e91e512, for MZ-01.01.28) | 2 | 14.2, 10.6 s / 0 | 62,025, 62,617 / 0 | 492, 490 | 65, 56 / 8,615, 5,200 ms | 15, 11 / 421, 231 ms | none |
 | **MZ-01.01.28** (489d9ba) | 2 | 12.9, 10.8 s / 0 | 63,083, 62,282 / **0** | **515, 495** | 46, 68 / **3,197, 6,010 ms** | 10, 14 / **302, 608 ms** | none |
+| MZ-01.01.28 (main 3d3ab8d, for MZ-01.01.29; a busy host) | 2 | 13.6, 13.2 s / 0 | 60,530, 60,906 / 0 | 469, 469 | 90, 67 / 11,135, 7,594 ms | 24, 28 / 1,796, 1,825 ms | none |
+| **MZ-01.01.29** (22d2747) | 2 | 11.1, 11.4 s / 0 | 61,746, 60,225 / **0, 22** | **481, 468** | 61, 115 / **5,178, 11,591 ms** | 24, 21 / **1,250, 1,500 ms** | none |
 | MZ-01.01.10 (main 368b0ac, for MZ-01.01.11) | 2 | 9.0, 10.0 s / 0 | 62,934, 63,342 / 0 | 514, 508 | 50, 48 / 4,444, 662 ms | 7, 6 / 209, 144 ms | none |
 | **MZ-01.01.11** (61a8fb0) | 2 | 9.2, 10.6 s / 0 | 63,275, 62,847 / **0** | **509, 509** | 47, 43 / **1,041, 3,413 ms** | 7, 8 / **142, 293 ms** | none |
 | MZ-01.01.08 (main 56849c6, for the security review's fixes) | 1 | 8.2 s / 0 | 63,137 / 0 | 493 | 57 / 1,951 ms | 9 / 399 ms | none |
@@ -513,6 +515,20 @@ Nothing on the measured paths changed. The work done when the server stops (a ba
 **MZ-01.01.08, final code (d978354).** The changes since the live read are the calculator's look, its settings that fold, the report's levers folded and the comparison taken out, the standalone launcher's data file and the packages that need no Node.js: page and launcher code, none of it in this load. Main (264c8de) first, then the release twice, all three with 0 failed requests and no finding sent for triage twice. The release opened reports faster at p95 (497 and 412 ms against main's 563 ms). Its first run had one stall on the host of about 15 s: the health check, triage results, credit balances and who-am-I all took their longest, 14.9–15.1 s, at the same moment, which lifted triage results to 164 ms at p95 and 5.2 s at p99. The second run had no stall: triage results 97 ms at p95 and 1.2 s at p99 against main's 70 ms and 1.0 s, health check at most 648 ms against main's 712 ms, and 509 requests a second over 124.8 s against main's 521 over 122.2 s, with about the same number of requests (63,516 against 63,657).
 
 **MZ-01.01.09: Labs per role.** One pair, main (56849c6) first, then the release (0538a50), both with 0 failed requests and no finding sent for triage twice. The release served 510 requests a second against main's 502; report opens took 4.0 s at p95 (main 6.3 s) and triage results 285 ms (main 288 ms). Both runs met host stalls (the health check, which does no work, waited up to 7.0 s on main and 4.8 s on the release), which is why report opens are slower at p95 than in MZ-01.01.08's calm pair. What the release changes on the measured paths: "who am I" works out once more whether any Labs item is on for the person, and each Labs request checks two permissions on the role instead of one; the Status board, Govern and Consolidated view under load answered as fast as on main (Status board 168 ms at p95, main 204 ms; Govern overview 93 ms, main 82 ms). The final code (fba08c5) adds the calculator's own address: one more field in "who am I" and a route only an Admin calls. Run once more, it served 507 requests a second with 0 failed, report opens at 4.1 s and triage results at 115 ms at p95, no finding sent twice.
+
+**MZ-01.01.29: Value Map's pause and speed; not connected is not an error; signing retried.** Two pairs, main (3d3ab8d) first each time, on a host busier than the morning's: every run was slower than MZ-01.01.28's. No finding was sent for triage twice in any run.
+
+The branch's second run lost 22 requests while the host stalled:
+- **The stall:** its health check, which does no work, took up to 17,023 ms. Main's first run had one of 12,347 ms.
+- **What was lost:** 13 report hellos, 6 triage results polls, 2 report triages and 1 Govern requests list, unrelated operations failing in the same stall.
+- **Why it isn't the branch:** the branch server used the same CPU as main's (112% on average against 111 and 113%, peaks 144–157%) and about the same memory (1,122 and 1,178 MB against 1,098 and 1,088 MB).
+- **The first branch run** lost none and was the fastest of the four: report opens at p95 of 5,178 ms against main's 11,135 and 7,594 ms, and 481 requests a second against 469.
+
+What the release changes on the measured paths:
+- **The error handler:** it answers a tenant not connected to Checkmarx One without counting it; no benchmark request is in that state.
+- **Value Map:** it reads a pause and a speed. The benchmark never starts Value Map.
+
+Measured on 22d2747; what came after it is documentation.
 
 **MZ-01.01.28: MZ-01.01.27 published; tests never draw a port fetch refuses.** Two pairs, main (e91e512) first each time, with no failed requests and no finding sent for triage twice in any run. The release changes no server code, only `test/free-port.js`, so both sides ran the same code, and the differences are this host's own spread:
 - **Pair 1:** the branch was faster. Report opens at p95 were 3,197 ms against 8,615 ms, with main's run stalling: its health check, which does no work, peaked at 11,756 ms.

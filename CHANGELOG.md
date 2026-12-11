@@ -8,6 +8,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 
 | Version | Requests/s, failed | Report opens p95 | Triage polls p95 | Tests | Dependencies | Checkmarx One |
 | --- | --- | --- | --- | --- | --- | --- |
+| MZ-01.01.29 | 481 and 468/s, 0 and 22 (main 469 and 469, 0; two pairs on a busy host, a 17 s stall in the second branch run) | 5.2 and 11.6 s (11.1 and 7.6 s) | 1.3 and 1.5 s (1.8 and 1.8 s) | 1,305 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.28 | 515 and 495/s, 0 (main 492 and 490, 0; two pairs, the same server code) | 3.2 and 6.0 s (8.6 and 5.2 s) | 302 and 608 ms (421 and 231 ms) | 1,301 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.27 | 488 and 496/s, 0 (main 470 and 504, 0; two pairs) | 6.5 and 5.3 s (6.2 and 5.9 s) | 916 and 557 ms (1.3 s and 395 ms) | 1,301 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.26 | 487 and 509/s, 0 (main 508 and 505, 0; two pairs) | 2.8 and 4.0 s (4.5 and 4.6 s) | 250 and 332 ms (333 and 383 ms) | 1,299 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
@@ -114,6 +115,13 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.25 | 501/s, 0 | 6.2 s | 689 ms | 331 | 0 | Scan 0d6b0f2e: SAST 4 / 19 / 38 / 77 + 5 API; fixed in MZ-01.00.26 |
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
+
+## MZ-01.01.29 — 2026-12-11 13:53 UTC · [#151](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/151)
+
+- **Pause and slow down Value Map's reading.** On Value Map's bar, an Admin can choose **Pause reading**. Every Value Map call to Checkmarx One stops within seconds, and nothing more is read, not even with **Read again**, until **Resume reading**. The pause is kept through restarts and updates. The **Speed** is **Full** (8 at once, back to back) or **Gentle** (2 at once, a short round a minute). Each change is in the audit log.
+- **A tenant not connected to Checkmarx One no longer raises a support case.** A Settings page left open on such a tenant asked for its AI credits every 15 seconds, and every "not connected" answer counted as a server error until the self-check raised a case (SUP-0008). Now it is shown once, asked again every 5 minutes, and never counted as an error.
+- **Releases are always signed.** Publishing tries each signature three times, minutes apart, so a passing failure of the public signing service no longer publishes an unsigned image, as happened to MZ-01.01.25 and MZ-01.01.28.
+- **Status.** 1,305 tests pass (one is skipped when run as root and passes in CI), with 20 that drive the page in Chromium. `npm audit --omit=dev` finds nothing. Two benchmark pairs on a busy host: 481 and 468 requests a second against main's 469 and 469. The branch lost 22 requests in its second run while the host stalled (the health check, which does no work, took up to 17 s), and none in its first. No new Checkmarx One scan: the connector used for scans needs signing in again.
 
 ## MZ-01.01.28 — 2026-12-11 11:31 UTC · [#150](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/150)
 
