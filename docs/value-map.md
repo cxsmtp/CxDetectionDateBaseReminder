@@ -247,6 +247,6 @@ Both are made in the browser from the figures on the page. Nothing is sent anywh
 | **Lines of code** | project: lines, the scan counted, counted in the window or not | lines of code, licence usage |
 | **Snapshots** | snapshot, with each figure it kept | snapshots |
 
-**Working a figure out again.** For example, **Fixed in code** with primary branches: in **Raw · Findings by month**, keep Level = branch, Primary branch = yes and In the period = yes, and sum **Fixed in code**. With all branches, keep Level = project instead. Every figure's own rule is in **How it is calculated**, and the tests check each one against its raw sheet.
+**Working a figure out again.** For example, **Fixed in code** with primary branches: in **Raw · Findings by month**, keep Level = branch, Primary branch = yes and In the period = yes, and sum **Fixed in code**. With all branches, keep Level = project instead. Every figure's own rule is in **How it is calculated**. The tests work out the findings, scans, integrations, projects and people figures again from their raw sheets and check they match.
 
 **What is kept as counts.** Value Map follows each issue from scan to scan but keeps, for fixed, changed away and reoccurred, the counts per project, branch and month, not a row per issue. Open issues are one row each, by their Checkmarx One similarity ID (hashed). AI figures come from the Impact page, which has its own download.
