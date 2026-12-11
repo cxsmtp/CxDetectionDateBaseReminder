@@ -66,6 +66,13 @@ test('nothing is read before Value Map is first opened; then the whole history, 
   }
   const v = r.body;
   assert.ok(v.progress.done, `every completed scan read: ${JSON.stringify(v.progress)}`);
+  // The bar at the bottom of the page: every step read, at 100%.
+  const detail = v.progress.detail;
+  assert.deepEqual(detail.steps.map((x) => [x.id, x.done]), [['projects', true], ['scans', true], ['results', true], ['users', true], ['loc', true], ['contributors', true]]);
+  assert.equal(detail.percent, 100);
+  assert.equal(detail.done, true);
+  assert.equal(detail.leftScans, 0);
+  assert.ok(detail.lastTickAt, 'when it last read');
   assert.equal(v.dashboard.projects, 6);
   assert.ok(v.dashboard.scans > 6, 'every scan of every project, all branches');
   assert.ok(v.dashboard.reported > 0 && v.dashboard.fixed > 0, `the lifecycle: ${JSON.stringify(v.dashboard)}`);
