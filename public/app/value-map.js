@@ -232,8 +232,8 @@ function renderStatus(v) {
     return;
   }
   box.hidden = false;
-  // Someone is choosing the speed: the bar is drawn again on the next refresh, not under their hand.
-  if (document.activeElement?.id === 'vm-speed') return;
+  // Someone is choosing the speed or typing a cap: the bar is drawn again on the next refresh, not under their hand.
+  if (['vm-speed', 'vm-cap'].includes(document.activeElement?.id)) return;
   const current = d.steps.find((x) => !x.done);
   const figure = (x) => {
     if (x.id === 'results') return `${n0(x.count)} / ${x.estimated ? '~' : ''}${n0(x.of)}${x.primary?.of ? ` <small>(primary ${n0(x.primary.count)} / ${n0(x.primary.of)})</small>` : ''}`;
@@ -247,11 +247,12 @@ function renderStatus(v) {
   const line = d.done
     ? `<span><b>Up to date.</b> The whole history is read: ${n0(v.progress.walked)} scans of ${n0(v.dashboard.projects)} projects. New scans are read every hour${d.lastTickAt ? `; last read ${ago(d.lastTickAt)}` : ''}.</span>`
     : `<span><b>${n1(d.percent)}%</b> read</span><span>${left ? `about <b>${left}</b> left` : 'working out the time left (a few minutes of reading first)'}${pace ? ` at ${pace}` : ''}</span><span class="vm-now">${d.activity ? `Now: ${escapeHtml(d.activity.text)}` : `Next reading within a minute${d.lastTickAt ? ` (last ${ago(d.lastTickAt)})` : ''}`}</span>`;
-  const c = d.control ?? { paused: false, speed: 'full' };
+  const c = d.control ?? { paused: false, speed: 'full', cap: 0 };
+  const capTitle = 'The most requests Value Map sends to Checkmarx One in any 5 minutes: each page of results, each list of scans, each retry. Reaching it, the reading waits for room; people\'s own pages are never held back by it. 0: no cap.';
   const pausedLine = c.paused ? `<span class="vm-paused"><b>Paused</b>${c.by ? ` by ${escapeHtml(c.by)}` : ''}${c.at ? ` ${ago(c.at)}` : ''}: nothing is read from Checkmarx One until reading is resumed.</span>` : '';
   const controls = c.canChange
-    ? `<span class="vm-control"><button type="button" class="sm${c.paused ? ' primary' : ''}" id="vm-pause" data-paused="${c.paused ? '1' : '0'}">${c.paused ? 'Resume reading' : 'Pause reading'}</button><label>Speed <select id="vm-speed"><option value="full"${c.speed === 'full' ? ' selected' : ''}>Full: ${n0(c.readers && c.speed === 'full' ? c.readers : 8)} at once</option><option value="gentle"${c.speed === 'gentle' ? ' selected' : ''}>Gentle: 2 at once, a round a minute</option></select></label></span>`
-    : `<span class="vm-control hint">${c.paused ? '' : c.speed === 'gentle' ? 'Reading gently (2 at once).' : ''}</span>`;
+    ? `<span class="vm-control"><button type="button" class="sm${c.paused ? ' primary' : ''}" id="vm-pause" data-paused="${c.paused ? '1' : '0'}">${c.paused ? 'Resume reading' : 'Pause reading'}</button><label>Speed <select id="vm-speed"><option value="full"${c.speed === 'full' ? ' selected' : ''}>Full: ${n0(c.readers && c.speed === 'full' ? c.readers : 8)} at once</option><option value="gentle"${c.speed === 'gentle' ? ' selected' : ''}>Gentle: 2 at once, a round a minute</option></select></label><label title="${escapeHtml(capTitle)}">At most <input type="number" id="vm-cap" min="0" max="100000" step="100" value="${Number(c.cap) || 0}" aria-describedby="vm-cap-unit"> <span id="vm-cap-unit">requests / 5 min</span></label></span>`
+    : `<span class="vm-control hint">${[c.paused ? '' : c.speed === 'gentle' ? 'Reading gently (2 at once).' : '', c.cap ? `At most ${n0(c.cap)} requests to Checkmarx One per 5 minutes.` : ''].filter(Boolean).join(' ')}</span>`;
   box.classList.toggle('is-done', d.done);
   box.classList.toggle('is-paused', Boolean(c.paused));
   box.innerHTML = `<div class="vm-status-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${d.percent}" aria-label="History read"><i style="width:${d.percent}%"></i></div><div class="vm-status-line">${c.paused ? pausedLine : line}${controls}${d.startedAt ? `<span class="vm-since">Started ${escapeHtml(new Date(d.startedAt).toLocaleString())}</span>` : ''}<a class="vm-log" href="/api/labs/value-map/log" download title="Every scan read or failed (with Checkmarx One's answer), each round, each scan set aside and each snapshot, with their times: one JSON line each">Download log</a></div><ol class="vm-steps">${steps}</ol>${readingLine(d)}`;
@@ -266,6 +267,8 @@ function readingLine(d) {
   const a = d.setAside ?? { count: 0, last: [] };
   if (!r && !a.count) return '';
   const parts = [];
+  const q = r?.requests;
+  if (q && (q.count || q.waiting)) parts.push(q.waiting ? `<b class="vm-capped">${n0(q.count)} requests to Checkmarx One, the cap of ${n0(q.cap)}: waiting for room</b>` : `${n0(q.count)} requests to Checkmarx One${q.cap ? ` of the ${n0(q.cap)} allowed` : ''}`);
   if (r?.scans) parts.push(`each scan ${n1(r.secondsPerScan)} s on average (${n0(r.resultsPerScan)} results, ${n1(r.pagesPerScan)} ${r.pagesPerScan === 1 ? 'page' : 'pages'}), ${r.readers} read at once`);
   else if (r && !d.done) parts.push(`${r.readers} scans read at once`);
   if (r?.waitSeconds) parts.push(`waiting ${n1(r.waitSeconds)} s a request behind what people are doing`);
@@ -404,7 +407,9 @@ function csvFor(tab) {
 async function setReading(change) {
   try {
     const r = await api('/api/labs/value-map/reading', { method: 'PUT', body: JSON.stringify(change) });
-    toast(change.paused === true ? 'Value Map paused: nothing more is read from Checkmarx One until you resume.' : change.paused === false ? 'Value Map resumed reading.' : `Value Map now reads at ${r.speed} speed.`);
+    toast(change.paused === true ? 'Value Map paused: nothing more is read from Checkmarx One until you resume.' : change.paused === false ? 'Value Map resumed reading.'
+      : change.cap !== undefined ? (r.cap ? `Value Map now sends at most ${n0(r.cap)} requests to Checkmarx One in any 5 minutes.` : 'Value Map now reads with no cap on requests to Checkmarx One.')
+      : `Value Map now reads at ${r.speed} speed.`);
   } catch (error) {
     toast(error.message, 'error');
   }
@@ -441,6 +446,14 @@ export function wireValueMap() {
   page.addEventListener('change', (event) => {
     if (event.target.id === 'vm-window') loadValueMap();
     if (event.target.id === 'vm-speed') setReading({ speed: event.target.value }).finally(() => event.target.blur());
+    if (event.target.id === 'vm-cap') {
+      const cap = Number(event.target.value);
+      if (!Number.isInteger(cap) || (cap !== 0 && (cap < 100 || cap > 100_000))) {
+        toast('The cap is 0 (no cap), or 100 to 100,000 requests per 5 minutes.', 'error');
+        return;
+      }
+      setReading({ cap }).finally(() => event.target.blur());
+    }
   });
   page.addEventListener('click', async (event) => {
     const pause = event.target.closest('#vm-pause');

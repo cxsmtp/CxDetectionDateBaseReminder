@@ -4847,6 +4847,8 @@ td .vm-sev { display: inline-flex; width: 70px; vertical-align: middle; margin: 
 .vm-control { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
 .vm-control label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
 .vm-control select { font-size: 12px; padding-block: 2px; }
+.vm-control input[type="number"] { width: 7.5em; font-size: 12px; padding-block: 2px; font-variant-numeric: tabular-nums; }
+.vm-capped { color: var(--warn); font-weight: 600; }
 .vm-paused { color: var(--warn); }
 .vm-status.is-paused .vm-status-bar i { background: var(--warn); }
 .vm-reading .status { font-size: 11.5px; }

@@ -24,7 +24,15 @@ Everything is read from the tenant's own Checkmarx One, and from the git hosts c
   - **Gentle:** 2 at once, a round of 20 seconds a minute, for a tenant that should not feel it.
 - **Records:** each change is in the audit log and the reading log.
 
+**A cap on requests to Checkmarx One** (from MZ-01.01.31). Value Map counts every request it sends to Checkmarx One, per tenant, over a rolling 5 minutes: each page of results, each list of scans, projects and users, each retry. It never sends more than the cap.
+- **Default:** 5,000 requests in any 5 minutes, about 17 a second. That leaves room under a tenant limit of 10,000 per 5 minutes for everything else that uses the key.
+- **At the cap,** each new request waits until the oldest of those 5 minutes is more than 5 minutes old. The bar says **waiting for room** in amber. Nothing fails; the reading is only slower.
+- **Setting it:** an Admin types it in **At most … requests / 5 min** on the bar: 0 for no cap, or 100 to 100,000. It takes effect at once, also for requests already waiting, and is kept through restarts and updates. Each change is in the audit log and the reading log.
+- **Only Value Map:** what people open in the app is never held back by it, and it does not count their requests.
+- **What it means in scans:** most scans take one request (up to 500 results a page). At the default cap, Value Map reads at most about 1,000 single-page scans a minute.
+
 **Where the time goes.** Under the bar, for the last 5 minutes:
+- the requests sent to Checkmarx One, and the cap;
 - the average seconds per scan, with its results and pages;
 - how many scans are read at once;
 - how long requests waited behind what people were doing;
