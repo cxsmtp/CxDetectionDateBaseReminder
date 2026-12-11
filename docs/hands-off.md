@@ -65,7 +65,7 @@ Every 5 minutes the server checks itself:
 | **Checkmarx One** | It asks Checkmarx One one small question with the server's key. |
 | **Email server** | It connects and signs in, but sends nothing. |
 | **Automatic reminders** | It looks at whether the last two runs failed. |
-| **Errors** | It counts errors on the server: more than 30 in 15 minutes is a problem. |
+| **Errors** | It counts errors on the server: more than 30 in 15 minutes is a problem. A tenant not connected to Checkmarx One yet is how it was set up, not an error: a page asking it for data is told so (`code: not-connected`) and it is not counted (from MZ-01.01.29: before, a Settings page left open on such a tenant raised a support case by itself). |
 
 **What it puts right on its own** (each repair is tried once while a problem lasts):
 

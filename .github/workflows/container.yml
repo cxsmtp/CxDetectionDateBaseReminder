@@ -82,8 +82,30 @@ jobs:
           docker cp mz-files:/app/integrity.json integrity.json
           docker rm mz-files > /dev/null
           grep -q '"repository": "${{ github.repository }}"' integrity.json
+      # Signing goes through Sigstore's public log, which at times answers 500: tried three times, a minute or
+      # two apart, before the job fails. A signature, once made, is the same whichever try made it.
       - name: Sign the file list (pull requests from this repository)
+        id: sign_pr
+        continue-on-error: true
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: integrity.json
+      - name: Sign the file list (pull requests from this repository) (Sigstore failed; trying again in a minute)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.sign_pr.outcome == 'failure'
+        run: sleep 60
+      - name: Sign the file list (pull requests from this repository) (second try)
+        id: sign_pr2
+        continue-on-error: true
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.sign_pr.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: integrity.json
+      - name: Sign the file list (pull requests from this repository) (Sigstore failed again; trying once more in two minutes)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.sign_pr.outcome == 'failure' && steps.sign_pr2.outcome == 'failure'
+        run: sleep 120
+      - name: Sign the file list (pull requests from this repository) (last try)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.sign_pr.outcome == 'failure' && steps.sign_pr2.outcome == 'failure'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: integrity.json
@@ -224,11 +246,59 @@ jobs:
           cp integrity-amd64.json integrity.json
           sha256sum integrity.json
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      # Signing goes through Sigstore's public log, which at times answers 500: tried three times, a minute or
+      # two apart, before the job fails. A signature, once made, is the same whichever try made it.
       - name: Sign the file list
+        id: sign_files
+        continue-on-error: true
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: integrity.json
+      - name: Sign the file list (Sigstore failed; trying again in a minute)
+        if: steps.sign_files.outcome == 'failure'
+        run: sleep 60
+      - name: Sign the file list (second try)
+        id: sign_files2
+        continue-on-error: true
+        if: steps.sign_files.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: integrity.json
+      - name: Sign the file list (Sigstore failed again; trying once more in two minutes)
+        if: steps.sign_files.outcome == 'failure' && steps.sign_files2.outcome == 'failure'
+        run: sleep 120
+      - name: Sign the file list (last try)
+        if: steps.sign_files.outcome == 'failure' && steps.sign_files2.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: integrity.json
+      # Signing goes through Sigstore's public log, which at times answers 500: tried three times, a minute or
+      # two apart, before the job fails. A signature, once made, is the same whichever try made it.
       - name: Sign the image
+        id: sign_image
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.files.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Sign the image (Sigstore failed; trying again in a minute)
+        if: steps.sign_image.outcome == 'failure'
+        run: sleep 60
+      - name: Sign the image (second try)
+        id: sign_image2
+        continue-on-error: true
+        if: steps.sign_image.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.files.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Sign the image (Sigstore failed again; trying once more in two minutes)
+        if: steps.sign_image.outcome == 'failure' && steps.sign_image2.outcome == 'failure'
+        run: sleep 120
+      - name: Sign the image (last try)
+        if: steps.sign_image.outcome == 'failure' && steps.sign_image2.outcome == 'failure'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ steps.files.outputs.image }}

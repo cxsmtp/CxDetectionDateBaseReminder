@@ -1124,7 +1124,7 @@ const { impactFor, monthlyImpact } = registerImpactRoutes(app, {
 // ---- Labs → Value Map: src/routes/value-map.js ---------------------------------------------------------------------------
 registerValueMapRoutes(app, {
   tenancy, valueMap, knownAddresses, settingsStore, productActive, resolveAutomationSession, requireFeature,
-  requirePermission, asyncRoute, audit, adminActor, impactFor, gitSets, cloneHostAllowed,
+  requirePermission, can, asyncRoute, audit, adminActor, impactFor, gitSets, cloneHostAllowed,
 });
 
 // ---- Get help (support cases and requests): src/routes/support.js -----------------------------------------------------
@@ -1462,6 +1462,9 @@ app.use((error, req, res, next) => {
   // the user. Anything else is unexpected: its details (paths, internals) stay
   // in the server log, and the browser gets a plain message.
   const expected = Number.isInteger(error.status) && error.status >= 400 && error.status < 600;
+  // A tenant not connected to Checkmarx One yet is how it was set up, not an error of the server: not logged as one,
+  // not counted towards "Errors on the server" (which raises a support case), and said so to the page.
+  if (error.code === 'not-connected') return res.status(error.status).json({ error: error.message, code: 'not-connected' });
   console.error(`${logSafe(req.method)} ${logSafe(req.path)} ->`, logSafe(expected ? error.message : error.stack ?? error.message));
   if (!expected) {
     diagnostics.error('unexpected-error', error, { route: req.route ? `${req.baseUrl}${req.route.path}` : '(unmatched)', method: req.method });

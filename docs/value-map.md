@@ -17,6 +17,13 @@ Everything is read from the tenant's own Checkmarx One, and from the git hosts c
 - **How many at once:** `VALUE_MAP_CONCURRENCY` (1 to 32, default 8) sets how many scans and scan lists are read at once.
 - **A scan Checkmarx One fails on holds up nothing** (from MZ-01.01.27). A time-out or a 500 on one scan's results stops only that read. The other readers carry on, and the scan is tried again in the next round. After three tries it is set aside: counted as read, so its branch moves on, and named under the bar. A scan Checkmarx One no longer has (404) is set aside at once. Only when nothing can be read (the key refused, or every read failing) does the round stop, and the next one waits a minute.
 
+**Pause and speed** (from MZ-01.01.29). On the bar, someone who may manage the Checkmarx One integration (an Admin) can control the reading; everyone else sees its state.
+- **Pause reading:** stops every call Value Map makes to Checkmarx One within seconds. The scans already being read finish, and nothing more is read, not even on **Read again**, until **Resume reading**. The bar says who paused it and when. A pause is kept through restarts and updates.
+- **Speed:**
+  - **Full:** 8 at once (`VALUE_MAP_CONCURRENCY`), rounds back to back while history is left.
+  - **Gentle:** 2 at once, a round of 20 seconds a minute, for a tenant that should not feel it.
+- **Records:** each change is in the audit log and the reading log.
+
 **Where the time goes.** Under the bar, for the last 5 minutes:
 - the average seconds per scan, with its results and pages;
 - how many scans are read at once;

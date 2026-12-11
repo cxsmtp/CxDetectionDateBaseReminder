@@ -4844,6 +4844,11 @@ td .vm-sev { display: inline-flex; width: 70px; vertical-align: middle; margin: 
 .vm-status[hidden] { display: none; }
 .vm-reading { margin: 0; font-size: 11.5px; color: var(--muted); }
 .vm-log { font-size: 12px; white-space: nowrap; }
+.vm-control { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
+.vm-control label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.vm-control select { font-size: 12px; padding-block: 2px; }
+.vm-paused { color: var(--warn); }
+.vm-status.is-paused .vm-status-bar i { background: var(--warn); }
 .vm-reading .status { font-size: 11.5px; }
 .vm-status-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
 .vm-status-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.6s ease; }

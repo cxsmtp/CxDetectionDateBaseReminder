@@ -24,6 +24,14 @@ const TICK_BUDGET_MS = Math.max(1000, Number(process.env.VALUE_MAP_TICK_MS ?? 45
 const AT_ONCE = Math.min(32, Math.max(1, Number(process.env.VALUE_MAP_CONCURRENCY) || 8));
 /** While history is left to read, the next round starts this soon after the last; once read, a round a minute. */
 const PAUSE_MS = 2_000;
+/**
+ * The speed an Admin chose: full (AT_ONCE at once, rounds back to back while history is left) or gentle (two at
+ * once, a round of 20 seconds a minute: light on Checkmarx One). Paused reads nothing at all.
+ */
+const SPEED = {
+  full: { readers: AT_ONCE, budget: TICK_BUDGET_MS, pause: PAUSE_MS },
+  gentle: { readers: Math.min(2, AT_ONCE), budget: Math.min(20_000, TICK_BUDGET_MS), pause: 60_000 },
+};
 const SCAN_PAGES = 50;
 
 /**
@@ -33,7 +41,7 @@ const SCAN_PAGES = 50;
 export function registerValueMapRoutes(app, d) {
   const {
     tenancy, valueMap, knownAddresses, settingsStore, productActive, resolveAutomationSession, requireFeature,
-    requirePermission, asyncRoute, audit, adminActor, impactFor, gitSets, cloneHostAllowed,
+    requirePermission, can, asyncRoute, audit, adminActor, impactFor, gitSets, cloneHostAllowed,
   } = d;
 
   const busy = new Set();
@@ -116,7 +124,7 @@ export function registerValueMapRoutes(app, d) {
    * branch moves on and the reader takes the next scan waiting anywhere (a large scan holds up nobody else).
    * Primary branches first, oldest scans first. Stops starting new scans when the round's time is up.
    */
-  async function readHistory(id, client, started) {
+  async function readHistory(id, client, started, sp) {
     const reading = new Set(); // branches being read now
     const blocked = new Set(); // branches whose scan failed this round: tried again next round, not in a loop now
     const reads = new Map(); // what each reader is on, for "Now:"
@@ -133,14 +141,15 @@ export function registerValueMapRoutes(app, d) {
     const take = () => {
       // A queue of the next scans, refilled when used up; a branch is never read twice at once.
       for (;;) {
-        if (!queue.length) queue = valueMap.nextScans(AT_ONCE * 4, { busy: new Set([...reading, ...blocked]) });
+        if (!queue.length) queue = valueMap.nextScans(sp.readers * 4, { busy: new Set([...reading, ...blocked]) });
         const next = queue.shift();
         if (!next) return null;
         if (!reading.has(keyOf(next)) && !blocked.has(keyOf(next))) return next;
       }
     };
     const reader = async (n) => {
-      while (!failure && Date.now() - started < TICK_BUDGET_MS) {
+      // Paused by an Admin: each reader stops before its next scan (a read in flight finishes; it takes seconds).
+      while (!failure && !valueMap.control.paused && Date.now() - started < sp.budget) {
         const next = take();
         if (!next) return;
         const key = keyOf(next);
@@ -176,7 +185,7 @@ export function registerValueMapRoutes(app, d) {
               blocked.add(key);
             }
             streak += 1;
-            if (streak >= Math.max(6, AT_ONCE * 2)) failure ??= error; // everything failing: Checkmarx One is down
+            if (streak >= Math.max(6, sp.readers * 2)) failure ??= error; // everything failing: Checkmarx One is down
           }
         } finally {
           reading.delete(key);
@@ -184,7 +193,7 @@ export function registerValueMapRoutes(app, d) {
         }
       }
     };
-    await Promise.all(Array.from({ length: AT_ONCE }, (_, n) => reader(n)));
+    await Promise.all(Array.from({ length: sp.readers }, (_, n) => reader(n)));
     timing.set(id, client.timing);
     if (failure) throw failure;
   }
@@ -210,7 +219,9 @@ export function registerValueMapRoutes(app, d) {
     const t = timing.get(id) ?? null;
     const err = lastError.get(id) ?? null;
     return {
-      readers: AT_ONCE,
+      readers: speedNow().readers,
+      paused: valueMap.control.paused,
+      speed: valueMap.control.speed,
       scans: ok.length,
       failed: recent.length - ok.length,
       secondsPerScan: ok.length ? Math.round(avg(ok, (x) => x.ms) / 100) / 10 : null,
@@ -222,6 +233,9 @@ export function registerValueMapRoutes(app, d) {
       lastError: err && now - Date.parse(err.at) <= 15 * 60_000 ? err : null,
     };
   }
+
+  /** The speed chosen for this tenant now. */
+  const speedNow = () => SPEED[valueMap.control.speed] ?? SPEED.full;
 
   /** Is there history left to read in this tenant (scans not read yet, or projects whose scans were never listed)? */
   const historyLeft = () => {
@@ -238,11 +252,14 @@ export function registerValueMapRoutes(app, d) {
     if (busy.has(id) || !valueMap.started) return;
     const last = Date.parse(lastTick.get(id) ?? '') || 0;
     // After a round that failed (Checkmarx One down, a key refused), a minute's pause, never a round every 2 seconds.
-    if (!nudged.has(id) && Date.now() - last < (!failed.has(id) && historyLeft() ? PAUSE_MS : 60_000)) return;
+    // Paused by an Admin: nothing is read from Checkmarx One, not even on Read again, until someone resumes.
+    if (valueMap.started && valueMap.control.paused) return;
+    if (!nudged.has(id) && Date.now() - last < (!failed.has(id) && historyLeft() ? speedNow().pause : 60_000)) return;
     const session = await resolveAutomationSession();
     if (!session) return;
     busy.add(id);
     const started = Date.now();
+    const sp = speedNow();
     const client = session.client;
     const forced = nudged.delete(id);
     const idx = valueMap.index;
@@ -260,8 +277,8 @@ export function registerValueMapRoutes(app, d) {
         let listed = 0;
         doing(id, `Listing the scans of ${due.length.toLocaleString('en')} projects`);
         const t0 = Date.now();
-        await mapWithConcurrency(due, AT_ONCE, async ([projectId]) => {
-          if (Date.now() - started > TICK_BUDGET_MS) return;
+        await mapWithConcurrency(due, sp.readers, async ([projectId]) => {
+          if (Date.now() - started > sp.budget || valueMap.control.paused) return;
           await readScans(client, projectId);
           listed += 1;
           doing(id, `Listing the scans of the projects: ${listed.toLocaleString('en')} of ${due.length.toLocaleString('en')}`);
@@ -276,7 +293,8 @@ export function registerValueMapRoutes(app, d) {
         else valueMap.setUsers(idx.users);
         valueMap.log('users read', { users: idx.users.length, listed: Boolean(users) });
       }
-      await readHistory(id, client, started);
+      await readHistory(id, client, started, sp);
+      if (valueMap.control.paused) return; // paused during the round: the rest waits for the resume
       if (older(idx.locReadAt, 6 * HOUR, started)) {
         doing(id, 'Reading the lines of code');
         await readLoc(client);
@@ -298,7 +316,7 @@ export function registerValueMapRoutes(app, d) {
       console.warn(`[value map] ${logSafe(String(error.message))}`);
     } finally {
       const p = valueMap.progress();
-      valueMap.log('round', { read: p.walked - walkedBefore, walked: p.walked, scans: p.scans, ms: Date.now() - started, readers: AT_ONCE, ...(roundError ? { error: roundError, next: 'in a minute' } : {}) });
+      valueMap.log('round', { read: p.walked - walkedBefore, walked: p.walked, scans: p.scans, ms: Date.now() - started, readers: sp.readers, speed: valueMap.control.speed, ...(roundError ? { error: roundError, next: 'in a minute' } : {}) });
       valueMap.sample();
       valueMap.flush();
       activity.delete(id);
@@ -417,6 +435,7 @@ export function registerValueMapRoutes(app, d) {
     valueMap.sample(now.getTime());
     view.progress.detail = valueMap.progressDetail({ now: now.getTime(), activity: activity.get(tenancy.current().id) ?? null, lastTickAt: lastTick.get(tenancy.current().id) ?? null, since: serverStarted });
     view.progress.detail.reading = readingStats(tenancy.current().id, now.getTime());
+    view.progress.detail.control = { ...valueMap.control, readers: speedNow().readers, canChange: Boolean(can(req, 'integration.cxone')) };
     const list = valueMap.snapshots;
     view.snapshots = { count: list.length, first: list[0]?.at ?? null, last: list.at(-1)?.at ?? null, change: since ? null : changeOf(view.dashboard, view.branches) };
     res.json({
@@ -435,6 +454,26 @@ export function registerValueMapRoutes(app, d) {
   });
 
   /** What the licence allows: an Admin's figures (contributing developers, lines of code per developer). Audited. */
+  /**
+   * Pause or resume the reading of the tenant's history, or change its speed: an Admin's (someone who may manage the
+   * Checkmarx One integration), in the audit log. Paused, nothing is read from Checkmarx One until resumed.
+   */
+  app.put('/api/labs/value-map/reading', ...guard, requirePermission('integration.cxone'), asyncRoute(async (req, res) => {
+    const before = valueMap.control;
+    const paused = typeof req.body?.paused === 'boolean' ? req.body.paused : undefined;
+    const speed = typeof req.body?.speed === 'string' ? req.body.speed : undefined;
+    if (paused === undefined && speed === undefined) return res.status(400).json({ error: 'Give paused (true or false) or speed (full or gentle).' });
+    if (speed !== undefined && !Object.hasOwn(SPEED, speed)) return res.status(400).json({ error: 'The speed is full or gentle.' });
+    const after = valueMap.setControl({ paused, speed }, req.user?.email ?? '');
+    valueMap.flush();
+    // Resumed: the next round starts at once, carrying on where it stopped (nothing listed again).
+    if (before.paused && !after.paused) lastTick.delete(tenancy.current().id);
+    const what = after.paused !== before.paused ? (after.paused ? 'paused reading the history from Checkmarx One' : 'resumed reading the history from Checkmarx One') : `reads the history at ${after.speed} speed`;
+    audit.record({ type: 'settings', outcome: 'changed', reason: `Value Map: ${what}${after.paused !== before.paused ? ` (speed ${after.speed})` : ''}.`, actor: await adminActor(req), details: { valueMap: { reading: { before: { paused: before.paused, speed: before.speed }, after: { paused: after.paused, speed: after.speed } } } } });
+    if (!after.paused) tick().catch(() => {});
+    res.json({ paused: after.paused, speed: after.speed, by: after.by, at: after.at });
+  }));
+
   app.put('/api/labs/value-map/licence', ...guard, requirePermission('integration.cxone'), asyncRoute(async (req, res) => {
     const before = { ...valueMap.index.licence };
     valueMap.setLicence({ licensed: req.body?.licensed, locPerDeveloper: req.body?.locPerDeveloper ?? before.locPerDeveloper, bots: req.body?.bots ?? before.bots ?? [] }, req.user?.email ?? '');
