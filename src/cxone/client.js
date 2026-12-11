@@ -67,6 +67,8 @@ export class CxClient {
    *   pasted into the portal.
    */
   #limit = new Semaphore(MAX_CONCURRENT);
+  /** For Value Map's reading bar: retries by HTTP status, and background requests' waits for a free connection. */
+  #timing = { retries: {}, waits: [] };
 
   constructor(connection, tokenProvider = new TokenProvider(connection)) {
     this.#connection = connection;
@@ -92,6 +94,15 @@ export class CxClient {
     } catch {
       return { user: '', email: '', name: '', clientId: '' };
     }
+  }
+
+  /**
+   * How background reading has gone: the retries asked for since this connection was made, by HTTP status (429:
+   * Checkmarx One asked to slow down), and how long the last 200 background requests waited for a free connection.
+   */
+  get timing() {
+    const w = this.#timing.waits;
+    return { retries: { ...this.#timing.retries }, backgroundWaitMs: w.length ? Math.round(w.reduce((a, b) => a + b, 0) / w.length) : null };
   }
 
   /** Requests running and queued against Checkmarx One right now. */
@@ -181,7 +192,13 @@ export class CxClient {
       const started = Date.now();
       try {
         // Only the network round trip holds a slot; back-off waits do not.
+        const queued = Date.now();
         [response, text] = await this.#limit.run(async () => {
+          if (background) {
+            const w = this.#timing.waits;
+            w.push(Date.now() - queued);
+            if (w.length > 200) w.shift();
+          }
           const r = await fetch(url, {
             method,
             headers: {
@@ -228,6 +245,7 @@ export class CxClient {
       );
 
       if (!RETRYABLE.has(response.status) || attempt === retries) throw lastError;
+      this.#timing.retries[response.status] = (this.#timing.retries[response.status] ?? 0) + 1;
 
       const retryAfter = Number(response.headers.get('retry-after'));
       await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 2 ** attempt * 500);

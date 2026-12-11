@@ -15,6 +15,23 @@ Everything is read from the tenant's own Checkmarx One, and from the git hosts c
 - **Back to back:** while history is left to read, each round of up to 45 seconds starts 2 seconds after the last. If a round fails (Checkmarx One down, a key refused), the next waits a minute.
 - **People first:** every request is a background request. Anything people are waiting for goes first, so the app stays as quick while Value Map reads.
 - **How many at once:** `VALUE_MAP_CONCURRENCY` (1 to 32, default 8) sets how many scans and scan lists are read at once.
+- **A scan Checkmarx One fails on holds up nothing** (from MZ-01.01.27). A time-out or a 500 on one scan's results stops only that read. The other readers carry on, and the scan is tried again in the next round. After three tries it is set aside: counted as read, so its branch moves on, and named under the bar. A scan Checkmarx One no longer has (404) is set aside at once. Only when nothing can be read (the key refused, or every read failing) does the round stop, and the next one waits a minute.
+
+**Where the time goes.** Under the bar, for the last 5 minutes:
+- the average seconds per scan, with its results and pages;
+- how many scans are read at once;
+- how long requests waited behind what people were doing;
+- how often Checkmarx One asked to slow down (HTTP 429);
+- the scans that failed and those set aside, with Checkmarx One's last error.
+
+The pace and the time left count only since this server started, so an update or a restart does not drag them down.
+
+**The reading log** (from MZ-01.01.27). **Download log**, on the right of the bar, saves `value-map-log-<time>.log`: one JSON line per event, with its time.
+- **Scans:** each scan read (project, branch, scan id and date, results, milliseconds), each failure (Checkmarx One's status and answer, which try) and each scan set aside.
+- **Rounds:** each round (scans read, how long, any error), and each listing of projects and scans, users, lines of code and contributors.
+- **Snapshots:** each one kept.
+
+It holds no key or token. It is kept in `value-map/reading.log` in the tenant's folder, and in backups. Over 5 MB it moves to `reading.1.log`, and the one before goes.
 
 What is read, and how often once the history is read:
 

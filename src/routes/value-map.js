@@ -39,6 +39,11 @@ export function registerValueMapRoutes(app, d) {
   const busy = new Set();
   const nudged = new Set();
   const failed = new Set(); // tenants whose last round ended in an error
+  const tries = new Map(); // tenant → Map(scan id → failed tries)
+  const scanTimes = new Map(); // tenant → the scans read in the last 5 minutes: { at, ms, rows, ok }
+  const timing = new Map(); // tenant → its connection's retries and waits, after its last round
+  const lastError = new Map(); // tenant → { at, text }: the last scan Checkmarx One failed on
+  const serverStarted = Date.now();
   /** What each tenant's reader is doing now ({ text, at }), and when its last minute's reading ended. */
   const activity = new Map();
   const lastTick = new Map();
@@ -113,35 +118,66 @@ export function registerValueMapRoutes(app, d) {
    */
   async function readHistory(id, client, started) {
     const reading = new Set(); // branches being read now
+    const blocked = new Set(); // branches whose scan failed this round: tried again next round, not in a loop now
     const reads = new Map(); // what each reader is on, for "Now:"
+    const triesOf = tries.get(id) ?? new Map();
+    tries.set(id, triesOf);
     let queue = [];
     let failure = null;
+    let streak = 0; // failures in a row: many at once mean Checkmarx One itself is failing, not one scan
     const say = () => {
       const now = [...reads.values()];
       if (now.length) doing(id, now.length === 1 ? now[0] : `Reading ${now.length} scans at once: ${now.slice(0, 3).join('; ')}${now.length > 3 ? '; …' : ''}`);
     };
+    const keyOf = (next) => `${next.projectId}\u0000${next.branch}`;
     const take = () => {
       // A queue of the next scans, refilled when used up; a branch is never read twice at once.
       for (;;) {
-        if (!queue.length) queue = valueMap.nextScans(AT_ONCE * 4, { busy: reading });
+        if (!queue.length) queue = valueMap.nextScans(AT_ONCE * 4, { busy: new Set([...reading, ...blocked]) });
         const next = queue.shift();
         if (!next) return null;
-        if (!reading.has(`${next.projectId}\u0000${next.branch}`)) return next;
+        if (!reading.has(keyOf(next)) && !blocked.has(keyOf(next))) return next;
       }
     };
     const reader = async (n) => {
       while (!failure && Date.now() - started < TICK_BUDGET_MS) {
         const next = take();
         if (!next) return;
-        const key = `${next.projectId}\u0000${next.branch}`;
+        const key = keyOf(next);
         reading.add(key);
         reads.set(n, `${valueMap.index.projects[next.projectId]?.name ?? next.projectId} / ${next.branch || '(no branch)'}, the scan of ${String(next.scan.at ?? '').slice(0, 10)}`);
         say();
+        const t0 = Date.now();
         try {
-          valueMap.walk(next.projectId, next.branch, next.scan, await readResults(client, next.scan.id));
+          const rows = await readResults(client, next.scan.id);
+          valueMap.walk(next.projectId, next.branch, next.scan, rows);
+          triesOf.delete(next.scan.id);
+          streak = 0;
+          timed(id, { ms: Date.now() - t0, rows: rows.length, ok: true });
+          valueMap.log('scan read', { project: valueMap.index.projects[next.projectId]?.name ?? next.projectId, projectId: next.projectId, branch: next.branch, primary: next.rank === 0, scanId: next.scan.id, scanAt: next.scan.at ?? null, results: rows.length, ms: Date.now() - t0 });
         } catch (error) {
-          if (error.status === 404 || error.status === 400) valueMap.skip(next.projectId, next.branch, next.scan); // a scan Checkmarx One no longer has
-          else failure ??= error;
+          timed(id, { ms: Date.now() - t0, rows: 0, ok: false });
+          const text = String(error.message ?? error).slice(0, 200);
+          valueMap.log('scan failed', { project: valueMap.index.projects[next.projectId]?.name ?? next.projectId, projectId: next.projectId, branch: next.branch, scanId: next.scan.id, scanAt: next.scan.at ?? null, status: error.status ?? null, error: text, try: (triesOf.get(next.scan.id) ?? 0) + 1, ms: Date.now() - t0 });
+          if (error.status === 404 || error.status === 400) {
+            valueMap.setAside(next.projectId, next.branch, next.scan, `Checkmarx One no longer has it (${error.status})`);
+          } else if (error.status === 401 || error.status === 403) {
+            failure ??= error; // the key itself: nothing else can be read either
+          } else {
+            // One scan failing (a time-out, a 500 on a very large scan) holds up no other: tried again in the next
+            // round, and after three tries set aside, counted and named, so its branch moves on.
+            const tried = (triesOf.get(next.scan.id) ?? 0) + 1;
+            lastError.set(id, { at: new Date().toISOString(), text });
+            if (tried >= 3) {
+              triesOf.delete(next.scan.id);
+              valueMap.setAside(next.projectId, next.branch, next.scan, `failed 3 times: ${text}`);
+            } else {
+              triesOf.set(next.scan.id, tried);
+              blocked.add(key);
+            }
+            streak += 1;
+            if (streak >= Math.max(6, AT_ONCE * 2)) failure ??= error; // everything failing: Checkmarx One is down
+          }
         } finally {
           reading.delete(key);
           reads.delete(n);
@@ -149,7 +185,42 @@ export function registerValueMapRoutes(app, d) {
       }
     };
     await Promise.all(Array.from({ length: AT_ONCE }, (_, n) => reader(n)));
+    timing.set(id, client.timing);
     if (failure) throw failure;
+  }
+
+  /** The last scans read (time, results), to show where the time goes. */
+  function timed(id, entry) {
+    const now = Date.now();
+    const list = scanTimes.get(id) ?? [];
+    list.push({ at: now, ...entry });
+    // The last 5 minutes (at most 50,000 scans: a few MB at the fastest pace).
+    let drop = 0;
+    while (drop < list.length && now - list[drop].at > 5 * 60_000) drop += 1;
+    if (list.length - drop > 50_000) drop = list.length - 50_000;
+    if (drop) list.splice(0, drop);
+    scanTimes.set(id, list);
+  }
+
+  /** Where the time goes, over the last 5 minutes: shown under the bar at the bottom of the page. */
+  function readingStats(id, now = Date.now()) {
+    const recent = (scanTimes.get(id) ?? []).filter((x) => now - x.at <= 5 * 60_000);
+    const ok = recent.filter((x) => x.ok);
+    const avg = (list, f) => (list.length ? list.reduce((a, x) => a + f(x), 0) / list.length : null);
+    const t = timing.get(id) ?? null;
+    const err = lastError.get(id) ?? null;
+    return {
+      readers: AT_ONCE,
+      scans: ok.length,
+      failed: recent.length - ok.length,
+      secondsPerScan: ok.length ? Math.round(avg(ok, (x) => x.ms) / 100) / 10 : null,
+      resultsPerScan: ok.length ? Math.round(avg(ok, (x) => x.rows)) : null,
+      pagesPerScan: ok.length ? Math.round(avg(ok, (x) => Math.max(1, Math.ceil(x.rows / 500))) * 10) / 10 : null,
+      waitSeconds: t?.backgroundWaitMs === null || t?.backgroundWaitMs === undefined ? null : Math.round(t.backgroundWaitMs / 100) / 10,
+      slowDowns: t?.retries?.[429] ?? 0,
+      retries: t ? Object.values(t.retries).reduce((a, b) => a + b, 0) : 0,
+      lastError: err && now - Date.parse(err.at) <= 15 * 60_000 ? err : null,
+    };
   }
 
   /** Is there history left to read in this tenant (scans not read yet, or projects whose scans were never listed)? */
@@ -175,21 +246,27 @@ export function registerValueMapRoutes(app, d) {
     const client = session.client;
     const forced = nudged.delete(id);
     const idx = valueMap.index;
+    const walkedBefore = valueMap.progress().walked;
+    let roundError = '';
     try {
       if (forced || older(idx.projectsReadAt, 6 * HOUR, started)) {
         doing(id, 'Listing the projects');
+        const t0 = Date.now();
         valueMap.setProjects(await listProjects(client, { maxItems: 20_000 }));
+        valueMap.log('projects listed', { projects: Object.values(idx.projects).filter((m) => !m.removed).length, ms: Date.now() - t0 });
       }
       const due = Object.entries(idx.projects).filter(([, m]) => !m.removed && (forced || older(m.scansReadAt, HOUR, started)));
       if (due.length) {
         let listed = 0;
         doing(id, `Listing the scans of ${due.length.toLocaleString('en')} projects`);
+        const t0 = Date.now();
         await mapWithConcurrency(due, AT_ONCE, async ([projectId]) => {
           if (Date.now() - started > TICK_BUDGET_MS) return;
           await readScans(client, projectId);
           listed += 1;
           doing(id, `Listing the scans of the projects: ${listed.toLocaleString('en')} of ${due.length.toLocaleString('en')}`);
         });
+        valueMap.log('scan lists read', { projects: listed, due: due.length, scans: valueMap.progress().scans, ms: Date.now() - t0 });
       }
       if (older(idx.usersReadAt, DAY, started)) {
         // The tenant's users (Checkmarx One's IAM): people onboarded. A key that may not list them: initiators only.
@@ -197,15 +274,18 @@ export function registerValueMapRoutes(app, d) {
         const users = await readUsers(client, session.connection).catch(() => null);
         if (users) valueMap.setUsers([...users.users.values()]);
         else valueMap.setUsers(idx.users);
+        valueMap.log('users read', { users: idx.users.length, listed: Boolean(users) });
       }
       await readHistory(id, client, started);
       if (older(idx.locReadAt, 6 * HOUR, started)) {
         doing(id, 'Reading the lines of code');
         await readLoc(client);
+        valueMap.log('lines of code read', { projects: Object.keys(idx.loc).length });
       }
       if (older(idx.contributors?.readAt, 12 * HOUR, started)) {
         doing(id, 'Reading who committed, from the git hosts');
         await readContributors(started);
+        valueMap.log('contributors read', { repositories: idx.contributors?.repos ?? 0, notFound: idx.contributors?.unread ?? 0, errors: (idx.contributors?.errors ?? []).length });
       }
       // Everything read: the figures are kept with the time, so the next reading can show what changed.
       if (valueMap.snapshotIfDue(() => figuresNow(new Date()))) doing(id, 'Keeping a snapshot of the figures');
@@ -213,9 +293,12 @@ export function registerValueMapRoutes(app, d) {
       failed.delete(id);
     } catch (error) {
       failed.add(id);
+      roundError = String(error.message).slice(0, 300);
       valueMap.setError(`Checkmarx One: ${String(error.message).slice(0, 300)}`);
       console.warn(`[value map] ${logSafe(String(error.message))}`);
     } finally {
+      const p = valueMap.progress();
+      valueMap.log('round', { read: p.walked - walkedBefore, walked: p.walked, scans: p.scans, ms: Date.now() - started, readers: AT_ONCE, ...(roundError ? { error: roundError, next: 'in a minute' } : {}) });
       valueMap.sample();
       valueMap.flush();
       activity.delete(id);
@@ -300,6 +383,16 @@ export function registerValueMapRoutes(app, d) {
     return null;
   }
 
+  /** The reading log, downloaded: every scan read or failed, each round, each scan set aside, each snapshot. */
+  app.get('/api/labs/value-map/log', ...guard, (req, res) => {
+    const text = valueMap.readLog();
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    res.set('Cache-Control', 'no-store');
+    res.set('Content-Type', 'text/plain; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="value-map-log-${stamp}.log"`);
+    res.send(text || `${JSON.stringify({ at: new Date().toISOString(), event: 'empty', note: 'Nothing read yet: the log starts when Value Map is first opened.' })}\n`);
+  });
+
   app.get('/api/labs/value-map/snapshots', ...guard, (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ snapshots: valueMap.snapshots });
@@ -322,7 +415,8 @@ export function registerValueMapRoutes(app, d) {
     const view = valueMapView(valueMap, { since: since ? new Date(now.getTime() - since * DAY).toISOString() : null, branches: req.query.branches === 'all' ? 'all' : 'primary', people, ai, now });
     // How far the reading has got, step by step, with its pace and the time left (the bar at the bottom of the page).
     valueMap.sample(now.getTime());
-    view.progress.detail = valueMap.progressDetail({ now: now.getTime(), activity: activity.get(tenancy.current().id) ?? null, lastTickAt: lastTick.get(tenancy.current().id) ?? null });
+    view.progress.detail = valueMap.progressDetail({ now: now.getTime(), activity: activity.get(tenancy.current().id) ?? null, lastTickAt: lastTick.get(tenancy.current().id) ?? null, since: serverStarted });
+    view.progress.detail.reading = readingStats(tenancy.current().id, now.getTime());
     const list = valueMap.snapshots;
     view.snapshots = { count: list.length, first: list[0]?.at ?? null, last: list.at(-1)?.at ?? null, change: since ? null : changeOf(view.dashboard, view.branches) };
     res.json({
