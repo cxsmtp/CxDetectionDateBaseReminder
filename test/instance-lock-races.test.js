@@ -174,8 +174,10 @@ test('a lock an older server rewrites in place (empty for a moment at each beat)
   await writer.next('writing');
   let partial = 0;
   for (let i = 0; i < 25; i += 1) {
-    // Shorter than any stale time a server uses: an unreadable moment must still never count as a dead server.
-    await assert.rejects(new InstanceLock(dir, { staleMs: 60, pollMs: 1, retryMs: 1 }).acquire({ waitMs: 0 }), LOCKED);
+    // Far shorter than any stale time a server uses (30 s): an unreadable moment must still never count as a dead
+    // server. Not shorter than a second: an old server frozen for longer than the stale time is taken over by design,
+    // and a busy machine (CI) can hold this test's writer back for over 60 ms.
+    await assert.rejects(new InstanceLock(dir, { staleMs: 1000, pollMs: 1, retryMs: 1 }).acquire({ waitMs: 0 }), LOCKED);
     for (let j = 0; j < 40; j += 1) {
       try {
         JSON.parse(fs.readFileSync(lockFile(dir), 'utf8'));

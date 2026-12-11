@@ -8,6 +8,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 
 | Version | Requests/s, failed | Report opens p95 | Triage polls p95 | Tests | Dependencies | Checkmarx One |
 | --- | --- | --- | --- | --- | --- | --- |
+| MZ-01.01.32 | 510 and 516/s, 0 (main 507 and 514, 0; two pairs, the same server code) | 4.0 and 3.8 s (3.1 and 4.9 s) | 245 and 129 ms (223 and 254 ms) | 1,317 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.31 | 514 and 499/s, 0 (main 505, 522 and 504, 0; three main runs, four branch runs) | 4.4 and 5.0 s (3.5, 5.3 and 5.7 s) | 253 and 211 ms (186, 180 and 414 ms) | 1,317 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.30 | 506 and 500/s, 0 (main 510 and 504, 0; two pairs, the same server code) | 3.6 and 4.7 s (2.4 and 3.9 s) | 227 and 164 ms (209 and 228 ms) | 1,305 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.29 | 481 and 468/s, 0 and 22 (main 469 and 469, 0; two pairs on a busy host, a 17 s stall in the second branch run) | 5.2 and 11.6 s (11.1 and 7.6 s) | 1.3 and 1.5 s (1.8 and 1.8 s) | 1,305 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
@@ -117,6 +118,12 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.25 | 501/s, 0 | 6.2 s | 689 ms | 331 | 0 | Scan 0d6b0f2e: SAST 4 / 19 / 38 / 77 + 5 API; fixed in MZ-01.00.26 |
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
+
+## MZ-01.01.32 — 2026-12-11 16:56 UTC · [#154](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/154)
+
+- **MZ-01.01.31's changes, published.** MZ-01.01.31 (Value Map's request cap, and Download data) was merged but its image was not published. This release carries all of it.
+- **Why it was not published.** First, the browser tests ran out of their 10 minutes while a slow Ubuntu mirror installed Chromium. Then, on the re-run, a test of the data-folder lock gave a second server only 60 ms before treating the lock as abandoned, and a busy build machine held the lock's writer back for longer. That test now allows one second (a server's own is 30 seconds), and the browser tests get 20 minutes. The app's code is the same as MZ-01.01.31's.
+- **Status.** 1,317 tests pass (one is skipped when run as root and passes in CI), with 20 that drive the page in Chromium. `npm audit --omit=dev` finds nothing. Two benchmark pairs: 510 and 516 requests a second against main's 507 and 514, no failed request in any run, the same server code. No new Checkmarx One scan: the connector used for scans needs signing in again.
 
 ## MZ-01.01.31 — 2026-12-11 16:21 UTC · [#153](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/153)
 
