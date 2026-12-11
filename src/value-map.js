@@ -328,6 +328,8 @@ export class ValueMapStore {
       initiators: raw.initiators && typeof raw.initiators === 'object' ? raw.initiators : {},
       error: raw.error ?? '',
       lastWalkAt: raw.lastWalkAt ?? null,
+      // How far the reading had got, about once a minute (its pace, and the time left).
+      samples: Array.isArray(raw.samples) ? raw.samples.slice(-200) : [],
       // Lines of code of each project's last primary-branch scan: { [projectId]: { scanId, loc, at } }.
       loc: raw.loc && typeof raw.loc === 'object' ? raw.loc : {},
       locReadAt: raw.locReadAt ?? null,
@@ -582,6 +584,58 @@ export class ValueMapStore {
       }
     }
     return out;
+  }
+
+  /** A sample of how far the reading has got, at most one every 20 seconds: the pace, and so the time left. */
+  sample(now = Date.now()) {
+    const samples = (this.#index.samples ??= []);
+    const last = samples.at(-1);
+    if (last && now - last.at < 20_000) return;
+    const listed = Object.values(this.#index.projects).filter((m) => !m.removed && m.scansReadAt).length;
+    samples.push({ at: now, walked: this.progress().walked, listed });
+    if (samples.length > 200) samples.splice(0, samples.length - 200);
+    this.#dirtyIndex = true;
+  }
+
+  /**
+   * Where the reading stands, step by step, with its pace over the last half hour and the time left at that pace.
+   * `activity`: what is being read right now ({ text, at }), from the reader.
+   */
+  progressDetail({ now = Date.now(), activity = null, lastTickAt = null } = {}) {
+    const idx = this.#index;
+    const p = this.progress();
+    const live = Object.entries(idx.projects).filter(([, m]) => !m.removed);
+    const listed = live.filter(([, m]) => m.scansReadAt).length;
+    // Scans not listed yet: as many, on average, as the projects listed so far have.
+    const perProject = listed ? p.scans / listed : 0;
+    const unlistedScans = Math.round(perProject * (live.length - listed));
+    const recent = (idx.samples ?? []).filter((x) => now - x.at <= 30 * 60_000);
+    const first = recent[0];
+    const last = recent.at(-1);
+    const minutes = first && last ? (last.at - first.at) / 60_000 : 0;
+    const scansPerMinute = minutes >= 0.75 ? Math.max(0, (last.walked - first.walked) / minutes) : null;
+    const projectsPerMinute = minutes >= 0.75 ? Math.max(0, (last.listed - first.listed) / minutes) : null;
+    const leftScans = Math.max(0, p.scans - p.walked) + unlistedScans;
+    const leftProjects = live.length - listed;
+    const eta = (left, rate) => (!left ? 0 : rate > 0 ? Math.ceil(left / rate) : null);
+    const listingMinutes = eta(leftProjects, projectsPerMinute);
+    const resultsMinutes = eta(leftScans, scansPerMinute);
+    const etaMinutes = listingMinutes === null || resultsMinutes === null ? null : Math.max(listingMinutes, resultsMinutes);
+    const c = idx.contributors;
+    const steps = [
+      { id: 'projects', label: 'Projects', done: Boolean(idx.projectsReadAt), count: live.length, at: idx.projectsReadAt },
+      { id: 'scans', label: 'Scan lists', done: live.length > 0 && listed >= live.length, count: listed, of: live.length },
+      { id: 'results', label: 'Scan results', done: listed >= live.length && p.scans > 0 && p.walked >= p.scans, count: p.walked, of: p.scans + unlistedScans, estimated: unlistedScans > 0, primary: { count: p.primaryWalked, of: p.primaryScans } },
+      { id: 'users', label: 'Users', done: Boolean(idx.usersReadAt), count: idx.users.length, at: idx.usersReadAt },
+      { id: 'loc', label: 'Lines of code', done: Boolean(idx.locReadAt), count: Object.keys(idx.loc).length, at: idx.locReadAt },
+      { id: 'contributors', label: 'Contributors', done: Boolean(c?.readAt), count: c ? Math.max(0, (c.repos ?? 0) - (c.unread ?? 0)) : 0, of: c?.repos ?? null, at: c?.readAt ?? null },
+    ];
+    // One figure for the whole: listing scans is a fifth, reading their results three quarters, the rest the last part.
+    const part = (count, of) => (of ? Math.min(1, count / of) : 0);
+    const others = steps.filter((x) => ['users', 'loc', 'contributors'].includes(x.id) && x.done).length / 3;
+    const percent = Math.round((part(listed, live.length) * 0.2 + part(p.walked, p.scans + unlistedScans) * 0.75 + others * 0.05) * 1000) / 10;
+    const done = steps.every((x) => x.done);
+    return { steps, percent: done ? 100 : Math.min(99.9, percent), done, scansPerMinute: scansPerMinute === null ? null : Math.round(scansPerMinute * 10) / 10, projectsPerMinute: projectsPerMinute === null ? null : Math.round(projectsPerMinute * 10) / 10, etaMinutes, leftScans, leftProjects, activity, lastTickAt, startedAt: idx.startedAt, lastWalkAt: idx.lastWalkAt };
   }
 
   /** Every scan known, for the dashboard (minimal records). */

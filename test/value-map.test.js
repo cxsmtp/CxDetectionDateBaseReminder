@@ -135,3 +135,34 @@ test('licence usage by developers and by lines of code (one developer per 15M li
   assert.equal(licenceUsage({ developers: 50, loc: 100_000, licensed: 100 }).state, 'low');
   assert.equal(licenceUsage({ developers: 50, loc: 100_000 }).state, null);
 });
+
+test('how far the reading has got: step by step, its pace and the time left at that pace', () => {
+  const store = new ValueMapStore({});
+  store.start(new Date('2026-01-01T00:00:00Z'));
+  store.setProjects([{ id: 'p1', name: 'A', mainBranch: 'main' }, { id: 'p2', name: 'B', mainBranch: 'main' }]);
+  const scans = Array.from({ length: 100 }, (_, k) => ({ id: `s${k}`, branch: 'main', createdAt: new Date(Date.UTC(2025, 0, 1) + k * 86_400_000).toISOString(), status: 'Completed', engines: ['sast'] }));
+  store.addScans('p1', scans);
+  const t0 = Date.parse('2026-01-01T00:00:00Z');
+  store.sample(t0);
+  for (let k = 0; k < 40; k += 1) {
+    const next = store.nextScan();
+    store.walk(next.projectId, next.branch, next.scan, [sast(String(k), 'XSS', 'v.js')]);
+  }
+  store.sample(t0 + 10 * 60_000);
+  const d = store.progressDetail({ now: t0 + 10 * 60_000, activity: { text: 'Reading the results of A / main' } });
+  assert.deepEqual(d.steps.map((x) => [x.id, x.done]), [['projects', true], ['scans', false], ['results', false], ['users', false], ['loc', false], ['contributors', false]]);
+  assert.equal(d.steps[1].count, 1, 'one project of two has its scans listed');
+  assert.equal(d.steps[2].of, 200, '100 scans read of, and about as many for the project not listed yet');
+  assert.equal(d.steps[2].estimated, true);
+  assert.equal(d.scansPerMinute, 4, '40 scans in 10 minutes');
+  assert.equal(d.leftScans, 160);
+  assert.equal(d.etaMinutes, null, 'no scan lists read in the half hour: the time left is not known yet');
+  assert.equal(d.activity.text, 'Reading the results of A / main');
+  assert.ok(d.percent > 0 && d.percent < 100);
+  // The other project's scans listed: the time left follows the pace.
+  store.addScans('p2', []);
+  store.sample(t0 + 20 * 60_000);
+  const e = store.progressDetail({ now: t0 + 20 * 60_000 });
+  assert.equal(e.steps[1].done, true);
+  assert.equal(e.etaMinutes, Math.ceil(60 / 2), '60 scans left at 2 a minute (40 in the last 20 minutes)');
+});

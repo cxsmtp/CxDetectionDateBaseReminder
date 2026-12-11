@@ -18,7 +18,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const SINCE = { all: null, 365: 365, 90: 90, 30: 30 };
 /** A tick's budget: it stops starting new work after this long (it never interrupts a read). */
-const TICK_BUDGET_MS = Math.max(1000, Number(process.env.VALUE_MAP_TICK_MS ?? 20_000) || 20_000);
+const TICK_BUDGET_MS = Math.max(1000, Number(process.env.VALUE_MAP_TICK_MS ?? 45_000) || 45_000);
 const SCAN_PAGES = 50;
 
 /**
@@ -33,6 +33,10 @@ export function registerValueMapRoutes(app, d) {
 
   const busy = new Set();
   const nudged = new Set();
+  /** What each tenant's reader is doing now ({ text, at }), and when its last minute's reading ended. */
+  const activity = new Map();
+  const lastTick = new Map();
+  const doing = (id, text) => activity.set(id, { text, at: new Date().toISOString() });
 
   const older = (iso, ms, now) => !iso || now - (Date.parse(iso) || 0) > ms;
 
@@ -106,14 +110,19 @@ export function registerValueMapRoutes(app, d) {
     const forced = nudged.delete(id);
     const idx = valueMap.index;
     try {
-      if (forced || older(idx.projectsReadAt, 6 * HOUR, started)) valueMap.setProjects(await listProjects(client, { maxItems: 20_000 }));
+      if (forced || older(idx.projectsReadAt, 6 * HOUR, started)) {
+        doing(id, 'Listing the projects');
+        valueMap.setProjects(await listProjects(client, { maxItems: 20_000 }));
+      }
       const due = Object.entries(idx.projects).filter(([, m]) => !m.removed && (forced || older(m.scansReadAt, HOUR, started)));
-      for (const [projectId] of due) {
+      for (const [projectId, meta] of due) {
         if (Date.now() - started > TICK_BUDGET_MS) break;
+        doing(id, `Listing the scans of ${meta.name}`);
         await readScans(client, projectId);
       }
       if (older(idx.usersReadAt, DAY, started)) {
         // The tenant's users (Checkmarx One's IAM): people onboarded. A key that may not list them: initiators only.
+        doing(id, 'Reading the users');
         const users = await readUsers(client, session.connection).catch(() => null);
         if (users) valueMap.setUsers([...users.users.values()]);
         else valueMap.setUsers(idx.users);
@@ -121,6 +130,7 @@ export function registerValueMapRoutes(app, d) {
       while (Date.now() - started < TICK_BUDGET_MS) {
         const next = valueMap.nextScan();
         if (!next) break;
+        doing(id, `Reading the results of ${idx.projects[next.projectId]?.name ?? next.projectId} / ${next.branch || '(no branch)'}, the scan of ${String(next.scan.at ?? '').slice(0, 10)}`);
         try {
           valueMap.walk(next.projectId, next.branch, next.scan, await readResults(client, next.scan.id));
         } catch (error) {
@@ -131,14 +141,23 @@ export function registerValueMapRoutes(app, d) {
           throw error;
         }
       }
-      if (older(idx.locReadAt, 6 * HOUR, started)) await readLoc(client);
-      if (older(idx.contributors?.readAt, 12 * HOUR, started)) await readContributors(started);
+      if (older(idx.locReadAt, 6 * HOUR, started)) {
+        doing(id, 'Reading the lines of code');
+        await readLoc(client);
+      }
+      if (older(idx.contributors?.readAt, 12 * HOUR, started)) {
+        doing(id, 'Reading who committed, from the git hosts');
+        await readContributors(started);
+      }
       valueMap.setError('');
     } catch (error) {
       valueMap.setError(`Checkmarx One: ${String(error.message).slice(0, 300)}`);
       console.warn(`[value map] ${logSafe(String(error.message))}`);
     } finally {
+      valueMap.sample();
       valueMap.flush();
+      activity.delete(id);
+      lastTick.set(id, new Date().toISOString());
       busy.delete(id);
     }
   }
@@ -188,6 +207,7 @@ export function registerValueMapRoutes(app, d) {
     // Opening it is what starts the reading of the tenant's history (nothing is read before).
     if (!valueMap.started) {
       valueMap.start();
+      valueMap.sample();
       nudged.add(tenancy.current().id);
       tick().catch(() => {});
     }
@@ -200,8 +220,12 @@ export function registerValueMapRoutes(app, d) {
       ai = impactFor({ days: 'all' });
     } catch {}
     const days = WINDOW_DAYS.includes(Number(req.query.window)) ? Number(req.query.window) : 90;
+    const view = valueMapView(valueMap, { since: since ? new Date(now.getTime() - since * DAY).toISOString() : null, branches: req.query.branches === 'all' ? 'all' : 'primary', people, ai, now });
+    // How far the reading has got, step by step, with its pace and the time left (the bar at the bottom of the page).
+    valueMap.sample(now.getTime());
+    view.progress.detail = valueMap.progressDetail({ now: now.getTime(), activity: activity.get(tenancy.current().id) ?? null, lastTickAt: lastTick.get(tenancy.current().id) ?? null });
     res.json({
-      ...valueMapView(valueMap, { since: since ? new Date(now.getTime() - since * DAY).toISOString() : null, branches: req.query.branches === 'all' ? 'all' : 'primary', people, ai, now }),
+      ...view,
       usage: usageOf(days, now.getTime()),
       licenceSettings: { licensed: idx.licence.licensed, locPerDeveloper: idx.licence.locPerDeveloper, bots: idx.licence.bots ?? [] },
     });

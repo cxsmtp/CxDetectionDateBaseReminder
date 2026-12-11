@@ -24,9 +24,9 @@ export async function loadValueMap({ quiet = false } = {}) {
     if (handleAuthLoss(error)) return;
     if (!quiet) $('vm-progress').innerHTML = `<span class="status error">${escapeHtml(error.message)}</span>`;
   }
-  // While the history is being read, the page follows it.
+  // While the history is being read, the page follows it every 10 seconds; once read, every minute.
   clearTimeout(vm.timer);
-  if (vm.data && !vm.data.progress.done && !document.getElementById('page-valuemap')?.hidden) vm.timer = setTimeout(() => loadValueMap({ quiet: true }), 30_000);
+  if (vm.data && !document.getElementById('page-valuemap')?.hidden) vm.timer = setTimeout(() => loadValueMap({ quiet: true }), vm.data.progress.detail?.done ? 60_000 : 10_000);
 }
 
 const fig = (label, value, note = '', tone = '', title = '') => `<div class="vm-fig${tone ? ` ${tone}` : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}><span class="vm-k">${label}</span><b>${value}</b>${note ? `<small>${note}</small>` : ''}</div>`;
@@ -41,7 +41,8 @@ function render() {
   const d = v.dashboard;
   const p = v.progress;
   const u = v.usage?.licence ?? {};
-  // How far the history has been read.
+  renderStatus(v);
+  // How far the history has been read (the bar at the bottom says more).
   $('vm-progress').innerHTML = !p.scans
     ? `<span>${v.error ? escapeHtml(v.error) : 'Reading the tenant\'s projects and scans from Checkmarx One… the figures fill in as it goes.'}</span>`
     : `<span class="vm-bar" style="--p:${Math.round((p.walked / p.scans) * 100)}%"></span> <span>History read: ${n0(p.walked)} of ${n0(p.scans)} completed scans (primary branches ${p.primaryDone ? 'done' : `${n0(p.primaryWalked)} of ${n0(p.primaryScans)}`}).</span>${p.done ? ' <span>Up to date; new scans are read every hour.</span>' : ' <span>The figures grow as more is read.</span>'}${v.error ? ` <span class="status error">${escapeHtml(v.error)}</span>` : ''}`;
@@ -71,6 +72,39 @@ function render() {
   renderPeople(v);
   renderLicence(v);
   renderReport();
+}
+
+const span = (min) => (min === null || min === undefined ? null : min < 1 ? 'under a minute' : min < 60 ? `${Math.round(min)} min` : min < 48 * 60 ? `${Math.floor(min / 60)} h ${Math.round(min % 60)} min` : `about ${Math.round(min / 1440)} days`);
+function ago(iso) {
+  if (!iso) return '';
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86_400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86_400)} days ago`;
+}
+
+/** The bar at the bottom: how far the reading has got, step by step, its pace, the time left and what it reads now. */
+function renderStatus(v) {
+  const box = $('vm-status');
+  const d = v.progress.detail;
+  if (!d) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const current = d.steps.find((x) => !x.done);
+  const figure = (x) => {
+    if (x.id === 'results') return `${n0(x.count)} / ${x.estimated ? '~' : ''}${n0(x.of)}${x.primary?.of ? ` <small>(primary ${n0(x.primary.count)} / ${n0(x.primary.of)})</small>` : ''}`;
+    if (x.of !== null && x.of !== undefined) return `${n0(x.count)} / ${n0(x.of)}`;
+    return x.done ? n0(x.count) : '…';
+  };
+  const steps = d.steps.map((x, i) => `<li class="${x.done ? 'done' : x === current ? 'now' : 'todo'}" title="${escapeHtml(x.at ? `Read ${new Date(x.at).toLocaleString()}` : x.done ? 'Read' : x === current ? 'Being read' : 'Still to read')}"><span class="vm-step-n" aria-hidden="true">${x.done ? '✓' : i + 1}</span><span>${escapeHtml(x.label)}</span><b>${figure(x)}</b></li>`).join('');
+  const left = span(d.etaMinutes);
+  const rate = (n) => (n >= 10 ? n0(n) : n1(n));
+  const pace = [d.scansPerMinute ? `${rate(d.scansPerMinute)} scans a minute` : '', d.leftProjects && d.projectsPerMinute ? `${rate(d.projectsPerMinute)} projects' scan lists a minute` : ''].filter(Boolean).join(' · ');
+  const line = d.done
+    ? `<span><b>Up to date.</b> The whole history is read: ${n0(v.progress.walked)} scans of ${n0(v.dashboard.projects)} projects. New scans are read every hour${d.lastTickAt ? `; last read ${ago(d.lastTickAt)}` : ''}.</span>`
+    : `<span><b>${n1(d.percent)}%</b> read</span><span>${left ? `about <b>${left}</b> left` : 'working out the time left (a few minutes of reading first)'}${pace ? ` at ${pace}` : ''}</span><span class="vm-now">${d.activity ? `Now: ${escapeHtml(d.activity.text)}` : `Next reading within a minute${d.lastTickAt ? ` (last ${ago(d.lastTickAt)})` : ''}`}</span>`;
+  box.classList.toggle('is-done', d.done);
+  box.innerHTML = `<div class="vm-status-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${d.percent}" aria-label="History read"><i style="width:${d.percent}%"></i></div><div class="vm-status-line">${line}${d.startedAt ? `<span class="vm-since">Started ${escapeHtml(new Date(d.startedAt).toLocaleString())}</span>` : ''}</div><ol class="vm-steps">${steps}</ol>`;
 }
 
 /** Two compact charts: the lifecycle by month, and scans by month by where they came from. */

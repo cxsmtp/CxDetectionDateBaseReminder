@@ -26,6 +26,20 @@ Everything is read from the tenant's own Checkmarx One, and from the git hosts c
 - `index.json`: what the page shows;
 - one file per project: its scans, and each branch's results as short hashes.
 
+**The bar at the bottom of the page** shows how far the reading has got while Value Map is open. It refreshes every 10 seconds while reading, and every minute once everything is read:
+
+- **Progress:** the share read, and about how long is left at the present pace (worked out from the last half hour, within the first minute of reading).
+- **Pace:** scans read a minute, and projects' scan lists read a minute.
+- **Now:** what is being read at that moment, for example "Reading the results of Payments / main, the scan of 2026-03-02".
+- **Steps:** each step with its count, ticked once done:
+  - projects;
+  - scan lists (projects whose scans are listed);
+  - scan results (scans read, of the scans listed plus an estimate for the projects not listed yet, with the primary branches apart);
+  - users;
+  - lines of code;
+  - contributors.
+- **Once everything is read:** "Up to date", with when it last read. New scans are read every hour.
+
 **Read again** reads the projects and every project's new scans at once.
 
 ## The findings lifecycle

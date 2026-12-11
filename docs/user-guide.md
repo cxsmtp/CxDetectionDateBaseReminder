@@ -1306,6 +1306,7 @@ What the tenant's Checkmarx One has been used for since its first scan, and the 
   - **bots and service accounts**, apart, with their number.
 - **Contributing developers**: the unique commit authors of the repositories scanned, in the last 90 days (up to 12 months), with bots apart and merges left out. They are read from each repository's default branch the way cloc-fusion reads them, through the git connections under Settings; an Admin can name more bots (**Also bots**).
 - **Licence usage.** Both ways: by developers, and by lines of code (one developer per 15 million lines, which an Admin can change). The higher of the two is compared with the licensed number an Admin gives: **High** over 105%, **Equal** 95–105%, **Low** under 95%.
+- **How far it has read**: a bar at the bottom of the page, while it is open. It shows the share read, about how long is left at the present pace, scans read a minute, what is being read now, and each step (projects, scan lists, scan results, users, lines of code, contributors) with its count.
 - **Value report**: 16:9 slides in the Checkmarx summary template (cover, value at a glance, findings by month, usage, developers and licence, AI, projects, next steps), downloaded as **PowerPoint** (with each slide's points in its notes) or **PDF**.
 
 ---
