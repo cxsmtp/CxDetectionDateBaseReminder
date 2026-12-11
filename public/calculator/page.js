@@ -974,7 +974,8 @@ export function initCalculator({ api, $, esc, toast, setStatus, showError, handl
     // A long list a page at a time: the totals above always count every project in the scope.
     $('calc-rows').innerHTML = rows.slice(0, rowsShown).map(rowHtml).join('');
     $('calc-rows-more').hidden = rows.length <= rowsShown;
-    $('calc-rows-more-btn').textContent = `Show ${num(Math.min(ROWS_PAGE, rows.length - rowsShown))} more of ${num(rows.length - rowsShown)}`;
+    const left = Math.max(0, rows.length - rowsShown); // never "Show -5 more": the button is hidden then
+    $('calc-rows-more-btn').textContent = `Show ${num(Math.min(ROWS_PAGE, left))} more of ${num(left)}`;
     const all = fusion().projects.length;
     $('calc-rows-count').textContent = all ? (narrowed() ? `${num(est.rows.length)} of ${num(all)} projects in the scope` : `${num(all)} projects`) : '';
     $('calc-rows-empty').hidden = est.rows.length > 0 && rows.length > 0;

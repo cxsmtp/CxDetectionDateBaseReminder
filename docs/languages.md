@@ -133,6 +133,13 @@ These now have separate entries.
 
 **Added after collection.** Six entries were translated afterwards and then reviewed twice in all nine languages: the date-range "From"/"To", the code-author confidence badges "Sure", "Check" and "Unsure", and the calendar "Last month".
 
+**Added in MZ-01.01.33.** 469 entries in all fourteen languages, for pages added since MZ-01.01.21 and never collected:
+- **Labs → Value Map** (230): every tab, figure and **?** explanation, the reading bar (pause, speed, the cap on requests), **Download data**, and its messages. The workbook's sheet names stay in English on the page (marked `translate="no"`), as the downloaded file has them; so do the names of integrations in the charts.
+- **People & roles** (122): each role's permission as the matrix names it ("Admin: Labs: Value Map").
+- **Impact**, the Cx Credits Calculator, first-run hints, Settings, the jump palette (Ctrl K) and a few messages (the rest).
+- **Numbers in a sentence:** a number with a thousands separator ("1,233" or "1.233") is one `{0}`, so a sentence matches whatever the count and whatever the browser's way of writing numbers. Sentences that carry a date (for example when the contributors were read) stay in English, as their date is written in the browser's own format.
+- **Fixed on the way:** on a phone, a table cell's label is its column's name only, without the explanation behind its **?**; the calculator's hidden **Show more** button no longer counts below zero.
+
 **Added in MZ-01.01.20.** 61 entries in all fourteen languages: the Workbench's Branch picker and Branch column, a project's branch menu, and **Settings → Primary branches**. Branch names and patterns (main, master, develop, release/\*), the git hosts' names and their token scopes (Contents read, read_api, Maintainer, Code read) stay in English. A branch's name, and a reason that names one (*chosen here · primary is main*, *no develop scan: …*), are shown as they are. Translated once and not yet reviewed a second time.
 
 **Added in MZ-01.01.19.** 110 entries in all fourteen languages: the **Credits → Fusion credits** page (its tabs, tiles, plan, table, rates and messages), the calculator's **Download the Fusion plan** button, and the Ashoka Chakra's tooltip. Product and model names (Fusion, Checkmarx One, CxMissionZero, LOC, Opus, Haiku) stay in English; *Cx Credits Calculator* follows the translation the files already give it, so a path such as *Cx Credits Calculator → Fusion → Download the Fusion plan* reads as the menu does. "10,000" lines take each language's thousands separator. Translated once and not yet reviewed a second time.
