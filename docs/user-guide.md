@@ -1317,6 +1317,7 @@ What the tenant's Checkmarx One has been used for since its first scan, and the 
 - **A failing scan holds up nothing**: a scan Checkmarx One fails on is tried three times, then set aside and named under the bar, while the rest is read. Under the bar, the last 5 minutes show seconds per scan, results, waits, slow-downs (429) and failures. **Download log** saves every scan read or failed, each round and each snapshot, with their times.
 - **How far it has read**: a bar at the bottom of the page, while it is open. It shows the share read, about how long is left at the present pace, scans read a minute, what is being read now, and each step (projects, scan lists, scan results, users, lines of code, contributors) with its count.
 - **Value report**: 16:9 slides in the Checkmarx summary template (cover, value at a glance, findings by month, usage, developers and licence, AI, projects, next steps), downloaded as **PowerPoint** (with each slide's points in its notes) or **PDF**.
+- **Download data**: tick the figures you want (findings, people and users onboarded, scans, projects and branches, integrations, developers and licence, AI, snapshots) and download one Excel workbook. Sheet 1 has the figures, sheet 2 how each is calculated (definition, formula, source in Checkmarx One, and how to work it out again), and the sheets after it the raw records behind them, with filters on. The figures follow **Since** and **Branches** at the top.
 
 ---
 
