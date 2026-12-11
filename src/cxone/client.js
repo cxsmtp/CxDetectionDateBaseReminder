@@ -162,8 +162,10 @@ export class CxClient {
    * @param {number} [options.retries]
    * @param {function} [options.trace]   Debugging (Labs → Fusion results): called with each attempt's
    *   request and answer in full, the access token never included.
+   * @param {{ take: () => Promise<void> }} [options.meter]  Counts each attempt sent, and may hold it back first
+   *   (src/cxone/request-meter.js: Value Map's cap on requests per 5 minutes).
    */
-  async request(path, { method = 'GET', query, body, accept = ACCEPT, retries = 3, background = false, trace = null } = {}) {
+  async request(path, { method = 'GET', query, body, accept = ACCEPT, retries = 3, background = false, trace = null, meter = null } = {}) {
     if (!this.baseUrl) throw new CxApiError('Checkmarx One API URL is not configured.', { path });
 
     const url = this.#target(path);
@@ -186,6 +188,7 @@ export class CxClient {
       } catch {}
     };
     for (let attempt = 0; attempt <= retries; attempt += 1) {
+      if (meter) await meter.take();
       const token = await this.#tokens.getToken();
       let response;
       let text = '';
@@ -379,12 +382,13 @@ export class CxClient {
    * shared limit on calls to Checkmarx One), and handed out in order. The end
    * is where it always was: the total, or the first short page.
    */
-  async *paginate(path, { query = {}, itemsKey, limit = 100, maxItems = 10_000, offsetIsPage = false, parallel = PAGES_AT_ONCE, gate = null, background = false } = {}) {
+  async *paginate(path, { query = {}, itemsKey, limit = 100, maxItems = 10_000, offsetIsPage = false, parallel = PAGES_AT_ONCE, gate = null, background = false, meter = null } = {}) {
     let offset = 0;
     let fetched = 0;
     // `gate`: a Semaphore the caller shares between many reads (a fetch's pages), on top of the connection's own limit.
     // `background`: each page waits behind anything people are waiting for (the connection's low lane).
-    const one = (at) => this.request(path, { query: { ...query, offset: at, limit }, background });
+    // `meter`: counts each page sent, and may hold it back first (see request).
+    const one = (at) => this.request(path, { query: { ...query, offset: at, limit }, background, ...(meter ? { meter } : {}) });
     const read = (at) => (gate ? gate.run(() => one(at)) : one(at));
 
     while (fetched < maxItems) {

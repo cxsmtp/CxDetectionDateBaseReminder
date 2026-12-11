@@ -24,7 +24,15 @@ Everything is read from the tenant's own Checkmarx One, and from the git hosts c
   - **Gentle:** 2 at once, a round of 20 seconds a minute, for a tenant that should not feel it.
 - **Records:** each change is in the audit log and the reading log.
 
+**A cap on requests to Checkmarx One** (from MZ-01.01.31). Value Map counts every request it sends to Checkmarx One, per tenant, over a rolling 5 minutes: each page of results, each list of scans, projects and users, each retry. It never sends more than the cap.
+- **Default:** 5,000 requests in any 5 minutes, about 17 a second. That leaves room under a tenant limit of 10,000 per 5 minutes for everything else that uses the key.
+- **At the cap,** each new request waits until the oldest of those 5 minutes is more than 5 minutes old. The bar says **waiting for room** in amber. Nothing fails; the reading is only slower.
+- **Setting it:** an Admin types it in **At most … requests / 5 min** on the bar: 0 for no cap, or 100 to 100,000. It takes effect at once, also for requests already waiting, and is kept through restarts and updates. Each change is in the audit log and the reading log.
+- **Only Value Map:** what people open in the app is never held back by it, and it does not count their requests.
+- **What it means in scans:** most scans take one request (up to 500 results a page). At the default cap, Value Map reads at most about 1,000 single-page scans a minute.
+
 **Where the time goes.** Under the bar, for the last 5 minutes:
+- the requests sent to Checkmarx One, and the cap;
 - the average seconds per scan, with its results and pages;
 - how many scans are read at once;
 - how long requests waited behind what people were doing;
@@ -138,6 +146,7 @@ Two compact charts follow:
 | **Developers & licence** | Contributing developers and licence usage (below). |
 | **Snapshots** | The figures kept with their time, newest first, each with its change from the snapshot before (below). |
 | **Value report** | The slides (below). |
+| **Download data** | Every figure as a workbook, with how it is worked out and the raw records behind it (below). |
 
 Each tab has **Export CSV**.
 
@@ -213,3 +222,31 @@ People come from the tenant's Checkmarx One users and from scan initiators. One 
 - **PDF**: one picture per page.
 
 Both are made in the browser from the figures on the page. Nothing is sent anywhere.
+
+## Download data
+
+**Download data** (from MZ-01.01.31) saves the figures you choose as one workbook, `value-map-data-<time>.xlsx`, for Excel, LibreOffice or Google Sheets. It is written by the MissionZero server itself, with nothing sent anywhere else.
+
+**Choosing.** A checkbox for each figure, in groups: Findings, People, Scans, Projects & branches, Integrations, Developers & licence, AI and Snapshots. All are chosen at first; a group's own box chooses or clears the whole group. The figures follow **Since** and **Branches** at the top of the page, as the dashboard does.
+
+**The sheets:**
+1. **Figures:** one row per figure (and per severity, engine, integration or month where it has a breakdown): its value, unit, period, branches, when it was worked out, and how much of the history had been read.
+2. **How it is calculated:** for each figure chosen, its definition, the formula, where it comes from in Checkmarx One (the API), the raw sheet that holds its records, and how to work it out again from that sheet.
+3. **Raw · …:** one sheet per kind of record the figures chosen use, with a header row, filters on and real dates.
+
+| Raw sheet | One row per | Used by |
+| --- | --- | --- |
+| **Scans** | scan: project, branch, primary or not, started, month, in the period, status, engines, integration, started by, by a bot | scans, failed, by engine, by month, integrations |
+| **Projects** | project: removed, created, repository, primary branch, scans, last scan, active, dormant, the findings counts, days to fix (summed and timed), open by severity | projects, active, dormant, with a repository, days to fix |
+| **Branches** | branch of a project: primary or not, scans, completed, read, first and last scan, scanned in the period, open | branches scanned |
+| **Findings by month** | project and month (level "project": each issue once, every branch), and branch and month (level "branch") | reported, fixed in code, changed away, reoccurred, month by month |
+| **Open issues** | open issue on a primary branch: engine, severity, first found, its ID | open now |
+| **People** / **Bots** | person or bot, each once: emails, usernames, found as, first seen, last scan, scans, integrations | people, who started scans, new this month, bots |
+| **Users** | Checkmarx One user: username, email, names, created | people onboarded |
+| **Developers** / **Commit authors** | contributing developer in the window; author and repository as read from the git hosts | contributing developers |
+| **Lines of code** | project: lines, the scan counted, counted in the window or not | lines of code, licence usage |
+| **Snapshots** | snapshot, with each figure it kept | snapshots |
+
+**Working a figure out again.** For example, **Fixed in code** with primary branches: in **Raw · Findings by month**, keep Level = branch, Primary branch = yes and In the period = yes, and sum **Fixed in code**. With all branches, keep Level = project instead. Every figure's own rule is in **How it is calculated**. The tests work out the findings, scans, integrations, projects and people figures again from their raw sheets and check they match.
+
+**What is kept as counts.** Value Map follows each issue from scan to scan but keeps, for fixed, changed away and reoccurred, the counts per project, branch and month, not a row per issue. Open issues are one row each, by their Checkmarx One similarity ID (hashed). AI figures come from the Impact page, which has its own download.

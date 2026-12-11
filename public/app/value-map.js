@@ -6,7 +6,7 @@ import { api, handleAuthLoss, helpTip, toast } from './core.js';
 import { csvText, save, stamp } from '../labs-common.js';
 import { SLIDES, drawValueSlides, valuePdf, valuePptx } from './value-slides.js';
 
-const vm = { data: null, timer: null, previews: [], snapshots: null, snapshotsKey: '' };
+const vm = { data: null, timer: null, previews: [], snapshots: null, snapshotsKey: '', picked: null, downloadKey: '' };
 const n0 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 }));
 const n1 = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 }));
 const many = (n, one, more = `${one}s`) => `${n0(n)} ${Number(n) === 1 ? one : more}`;
@@ -132,6 +132,7 @@ function render() {
   const p = v.progress;
   const u = v.usage?.licence ?? {};
   renderStatus(v);
+  renderDownload(v);
   // How far the history has been read (the bar at the bottom says more).
   $('vm-progress').innerHTML = !p.scans
     ? `<span>${v.error ? escapeHtml(v.error) : 'Reading the tenant\'s projects and scans from Checkmarx One… the figures fill in as it goes.'}</span>`
@@ -232,8 +233,8 @@ function renderStatus(v) {
     return;
   }
   box.hidden = false;
-  // Someone is choosing the speed: the bar is drawn again on the next refresh, not under their hand.
-  if (document.activeElement?.id === 'vm-speed') return;
+  // Someone is choosing the speed or typing a cap: the bar is drawn again on the next refresh, not under their hand.
+  if (['vm-speed', 'vm-cap'].includes(document.activeElement?.id)) return;
   const current = d.steps.find((x) => !x.done);
   const figure = (x) => {
     if (x.id === 'results') return `${n0(x.count)} / ${x.estimated ? '~' : ''}${n0(x.of)}${x.primary?.of ? ` <small>(primary ${n0(x.primary.count)} / ${n0(x.primary.of)})</small>` : ''}`;
@@ -247,11 +248,12 @@ function renderStatus(v) {
   const line = d.done
     ? `<span><b>Up to date.</b> The whole history is read: ${n0(v.progress.walked)} scans of ${n0(v.dashboard.projects)} projects. New scans are read every hour${d.lastTickAt ? `; last read ${ago(d.lastTickAt)}` : ''}.</span>`
     : `<span><b>${n1(d.percent)}%</b> read</span><span>${left ? `about <b>${left}</b> left` : 'working out the time left (a few minutes of reading first)'}${pace ? ` at ${pace}` : ''}</span><span class="vm-now">${d.activity ? `Now: ${escapeHtml(d.activity.text)}` : `Next reading within a minute${d.lastTickAt ? ` (last ${ago(d.lastTickAt)})` : ''}`}</span>`;
-  const c = d.control ?? { paused: false, speed: 'full' };
+  const c = d.control ?? { paused: false, speed: 'full', cap: 0 };
+  const capTitle = 'The most requests Value Map sends to Checkmarx One in any 5 minutes: each page of results, each list of scans, each retry. Reaching it, the reading waits for room; people\'s own pages are never held back by it. 0: no cap.';
   const pausedLine = c.paused ? `<span class="vm-paused"><b>Paused</b>${c.by ? ` by ${escapeHtml(c.by)}` : ''}${c.at ? ` ${ago(c.at)}` : ''}: nothing is read from Checkmarx One until reading is resumed.</span>` : '';
   const controls = c.canChange
-    ? `<span class="vm-control"><button type="button" class="sm${c.paused ? ' primary' : ''}" id="vm-pause" data-paused="${c.paused ? '1' : '0'}">${c.paused ? 'Resume reading' : 'Pause reading'}</button><label>Speed <select id="vm-speed"><option value="full"${c.speed === 'full' ? ' selected' : ''}>Full: ${n0(c.readers && c.speed === 'full' ? c.readers : 8)} at once</option><option value="gentle"${c.speed === 'gentle' ? ' selected' : ''}>Gentle: 2 at once, a round a minute</option></select></label></span>`
-    : `<span class="vm-control hint">${c.paused ? '' : c.speed === 'gentle' ? 'Reading gently (2 at once).' : ''}</span>`;
+    ? `<span class="vm-control"><button type="button" class="sm${c.paused ? ' primary' : ''}" id="vm-pause" data-paused="${c.paused ? '1' : '0'}">${c.paused ? 'Resume reading' : 'Pause reading'}</button><label>Speed <select id="vm-speed"><option value="full"${c.speed === 'full' ? ' selected' : ''}>Full: ${n0(c.readers && c.speed === 'full' ? c.readers : 8)} at once</option><option value="gentle"${c.speed === 'gentle' ? ' selected' : ''}>Gentle: 2 at once, a round a minute</option></select></label><label title="${escapeHtml(capTitle)}">At most <input type="number" id="vm-cap" min="0" max="100000" step="100" value="${Number(c.cap) || 0}" aria-describedby="vm-cap-unit"> <span id="vm-cap-unit">requests / 5 min</span></label></span>`
+    : `<span class="vm-control hint">${[c.paused ? '' : c.speed === 'gentle' ? 'Reading gently (2 at once).' : '', c.cap ? `At most ${n0(c.cap)} requests to Checkmarx One per 5 minutes.` : ''].filter(Boolean).join(' ')}</span>`;
   box.classList.toggle('is-done', d.done);
   box.classList.toggle('is-paused', Boolean(c.paused));
   box.innerHTML = `<div class="vm-status-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${d.percent}" aria-label="History read"><i style="width:${d.percent}%"></i></div><div class="vm-status-line">${c.paused ? pausedLine : line}${controls}${d.startedAt ? `<span class="vm-since">Started ${escapeHtml(new Date(d.startedAt).toLocaleString())}</span>` : ''}<a class="vm-log" href="/api/labs/value-map/log" download title="Every scan read or failed (with Checkmarx One's answer), each round, each scan set aside and each snapshot, with their times: one JSON line each">Download log</a></div><ol class="vm-steps">${steps}</ol>${readingLine(d)}`;
@@ -266,6 +268,8 @@ function readingLine(d) {
   const a = d.setAside ?? { count: 0, last: [] };
   if (!r && !a.count) return '';
   const parts = [];
+  const q = r?.requests;
+  if (q && (q.count || q.waiting)) parts.push(q.waiting ? `<b class="vm-capped">${n0(q.count)} requests to Checkmarx One, the cap of ${n0(q.cap)}: waiting for room</b>` : `${n0(q.count)} requests to Checkmarx One${q.cap ? ` of the ${n0(q.cap)} allowed` : ''}`);
   if (r?.scans) parts.push(`each scan ${n1(r.secondsPerScan)} s on average (${n0(r.resultsPerScan)} results, ${n1(r.pagesPerScan)} ${r.pagesPerScan === 1 ? 'page' : 'pages'}), ${r.readers} read at once`);
   else if (r && !d.done) parts.push(`${r.readers} scans read at once`);
   if (r?.waitSeconds) parts.push(`waiting ${n1(r.waitSeconds)} s a request behind what people are doing`);
@@ -379,6 +383,71 @@ async function buildSlides() {
   return { pages: await drawValueSlides(vm.data, chosen, meta), name: `${(meta.customer || 'Checkmarx').replace(/[^\w.-]+/g, '_')}_Value-Map_${stamp()}` };
 }
 
+/**
+ * Download data: a checkbox for each figure, by group (all chosen at first), and one workbook: the figures, how each
+ * is worked out, and the raw records behind them. Drawn once; the page's refreshes only update the line under it.
+ */
+function renderDownload(v) {
+  const box = $('vm-download');
+  const groups = v.downloads ?? [];
+  if (!box || !groups.length) return;
+  const all = groups.flatMap((g) => g.items.map((i) => i.id));
+  vm.picked ??= new Set(all);
+  const key = all.join(',');
+  if (vm.downloadKey !== key) {
+    vm.downloadKey = key;
+    const item = (i) => `<label class="vm-dl-item"><input type="checkbox" data-vm-pick="${escapeHtml(i.id)}"${vm.picked.has(i.id) ? ' checked' : ''}><span>${escapeHtml(i.label)}<small>${escapeHtml(i.raw.length ? i.raw.join(', ') : 'no raw sheet')}</small></span></label>`;
+    box.innerHTML = `<div class="vm-dl-bar"><span class="hint" id="vm-dl-scope"></span><span class="vm-dl-actions"><button type="button" class="sm" data-vm-pick-all="1">Select all</button><button type="button" class="sm" data-vm-pick-all="0">Clear</button></span></div>`
+      + `<div class="vm-dl-groups">${groups.map((g, n) => `<fieldset class="vm-dl-group"><legend><label><input type="checkbox" data-vm-pick-group="${n}"> ${escapeHtml(g.group)}</label></legend>${g.items.map(item).join('')}</fieldset>`).join('')}</div>`
+      + `<div class="vm-dl-sum"><span id="vm-dl-sheets"></span><button type="button" class="primary" id="vm-dl-go">Download workbook</button></div>`
+      + `<p class="hint">One .xlsx file for Excel, LibreOffice or Google Sheets. <b>Figures</b>: each figure chosen, with its period and branches. <b>How it is calculated</b>: its definition, formula, where it comes from in Checkmarx One, and how to work it out again from the raw sheets. <b>Raw</b>: every record behind the figures chosen, with filters on. Findings fixed, changed away and reoccurred are kept as counts per project, branch and month, not one row per issue.</p>`;
+  }
+  downloadSummary(v);
+}
+
+/** The line under the checkboxes: what the figures cover, and the sheets the workbook will have. */
+function downloadSummary(v = vm.data) {
+  if (!v?.downloads || !$('vm-dl-sheets')) return;
+  const groups = v.downloads;
+  for (const [n, g] of groups.entries()) {
+    const box = document.querySelector(`[data-vm-pick-group="${n}"]`);
+    const on = g.items.filter((i) => vm.picked.has(i.id)).length;
+    if (box) Object.assign(box, { checked: on === g.items.length, indeterminate: on > 0 && on < g.items.length });
+  }
+  const items = groups.flatMap((g) => g.items).filter((i) => vm.picked.has(i.id));
+  const raw = [...new Set(items.flatMap((i) => i.raw))];
+  const since = $('vm-since').selectedOptions?.[0]?.textContent ?? 'the first scan';
+  const p = v.progress;
+  $('vm-dl-scope').innerHTML = `Figures for <b>since ${escapeHtml(since)}</b> · <b>${$('vm-branches').value === 'all' ? 'all' : 'primary'}</b> branches (change these at the top).${p.scans && !p.done ? ` History read: <b>${n1((p.walked / p.scans) * 100)}%</b>; the figures so far, and the workbook says so.` : ''}`;
+  const chip = (name, cls) => `<span class="vm-dl-chip ${cls}">${escapeHtml(name)}</span>`;
+  $('vm-dl-sheets').innerHTML = items.length
+    ? `${items.length} ${items.length === 1 ? 'choice' : 'choices'} → sheets: ${chip('Figures', 's1')}${chip('How it is calculated', 's2')}${raw.map((r) => chip(r, 's3')).join('')}`
+    : 'Choose at least one figure.';
+  $('vm-dl-go').disabled = !items.length;
+}
+
+async function downloadData(button) {
+  const ids = vm.data.downloads.flatMap((g) => g.items.map((i) => i.id)).filter((id) => vm.picked.has(id));
+  if (!ids.length) return;
+  button.disabled = true;
+  const label = button.textContent;
+  button.textContent = 'Preparing…';
+  try {
+    const r = await fetch(`/api/labs/value-map/export?items=${encodeURIComponent(ids.join(','))}&since=${encodeURIComponent($('vm-since').value)}&branches=${encodeURIComponent($('vm-branches').value)}`, { credentials: 'same-origin' });
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({}));
+      throw Object.assign(new Error(body.error || `The download failed: ${r.status}`), { status: r.status });
+    }
+    const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? `value-map-data-${stamp()}.xlsx`;
+    download(await r.blob(), name);
+  } catch (error) {
+    if (!handleAuthLoss(error)) toast(error.message, 'error');
+  } finally {
+    button.textContent = label;
+    button.disabled = false;
+  }
+}
+
 function download(blob, name) {
   const url = URL.createObjectURL(blob);
   Object.assign(document.createElement('a'), { href: url, download: name }).click();
@@ -404,7 +473,9 @@ function csvFor(tab) {
 async function setReading(change) {
   try {
     const r = await api('/api/labs/value-map/reading', { method: 'PUT', body: JSON.stringify(change) });
-    toast(change.paused === true ? 'Value Map paused: nothing more is read from Checkmarx One until you resume.' : change.paused === false ? 'Value Map resumed reading.' : `Value Map now reads at ${r.speed} speed.`);
+    toast(change.paused === true ? 'Value Map paused: nothing more is read from Checkmarx One until you resume.' : change.paused === false ? 'Value Map resumed reading.'
+      : change.cap !== undefined ? (r.cap ? `Value Map now sends at most ${n0(r.cap)} requests to Checkmarx One in any 5 minutes.` : 'Value Map now reads with no cap on requests to Checkmarx One.')
+      : `Value Map now reads at ${r.speed} speed.`);
   } catch (error) {
     toast(error.message, 'error');
   }
@@ -440,9 +511,41 @@ export function wireValueMap() {
   }, true);
   page.addEventListener('change', (event) => {
     if (event.target.id === 'vm-window') loadValueMap();
+    const pick = event.target.closest?.('[data-vm-pick], [data-vm-pick-group]');
+    if (pick && vm.data?.downloads) {
+      const ids = pick.dataset.vmPick ? [pick.dataset.vmPick] : vm.data.downloads[Number(pick.dataset.vmPickGroup)].items.map((i) => i.id);
+      for (const id of ids) pick.checked ? vm.picked.add(id) : vm.picked.delete(id);
+      for (const id of ids) {
+        const box = document.querySelector(`[data-vm-pick="${CSS.escape(id)}"]`);
+        if (box) box.checked = pick.checked;
+      }
+      downloadSummary();
+    }
     if (event.target.id === 'vm-speed') setReading({ speed: event.target.value }).finally(() => event.target.blur());
+    if (event.target.id === 'vm-cap') {
+      const cap = Number(event.target.value);
+      if (!Number.isInteger(cap) || (cap !== 0 && (cap < 100 || cap > 100_000))) {
+        toast('The cap is 0 (no cap), or 100 to 100,000 requests per 5 minutes.', 'error');
+        return;
+      }
+      setReading({ cap }).finally(() => event.target.blur());
+    }
   });
   page.addEventListener('click', async (event) => {
+    const pickAll = event.target.closest('[data-vm-pick-all]');
+    if (pickAll && vm.data?.downloads) {
+      const on = pickAll.dataset.vmPickAll === '1';
+      for (const box of document.querySelectorAll('[data-vm-pick]')) {
+        box.checked = on;
+        on ? vm.picked.add(box.dataset.vmPick) : vm.picked.delete(box.dataset.vmPick);
+      }
+      downloadSummary();
+      return;
+    }
+    if (event.target.closest('#vm-dl-go')) {
+      downloadData(event.target.closest('#vm-dl-go'));
+      return;
+    }
     const pause = event.target.closest('#vm-pause');
     if (pause) {
       pause.disabled = true;

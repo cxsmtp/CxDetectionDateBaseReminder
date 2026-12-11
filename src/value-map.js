@@ -306,6 +306,17 @@ const statusOf = (scan) => {
 
 /** How fast Value Map reads: full (many at once, back to back) or gentle (two at once, a short round a minute). */
 export const READING_SPEEDS = ['full', 'gentle'];
+/** Value Map's requests to Checkmarx One in any 5 minutes, at most, unless an Admin sets another cap (0: none). */
+export const REQUEST_CAP_DEFAULT = 5_000;
+/** A cap an Admin may set: 0 (none), or 100 to 100,000 requests per 5 minutes. */
+export const REQUEST_CAP_MIN = 100;
+export const REQUEST_CAP_MAX = 100_000;
+/** The cap given, if it is one an Admin may set; otherwise null. */
+export function validCap(value) {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  if (!Number.isInteger(n)) return null;
+  return n === 0 || (n >= REQUEST_CAP_MIN && n <= REQUEST_CAP_MAX) ? n : null;
+}
 const READING_LOG = 'reading.log';
 const READING_LOG_OLD = 'reading.1.log';
 const LOG_BYTES = 5 * 1024 * 1024;
@@ -348,7 +359,7 @@ export class ValueMapStore {
       // Scans whose results Checkmarx One would not give after three tries: counted as read, kept apart, the last few named.
       setAside: raw.setAside && typeof raw.setAside === 'object' ? raw.setAside : { count: 0, last: [] },
       // An Admin's hand on the reading: paused (nothing read from Checkmarx One), and how fast (full or gentle).
-      control: raw.control && typeof raw.control === 'object' ? { paused: raw.control.paused === true, speed: READING_SPEEDS.includes(raw.control.speed) ? raw.control.speed : 'full', by: String(raw.control.by ?? ''), at: raw.control.at ?? null } : { paused: false, speed: 'full', by: '', at: null },
+      control: raw.control && typeof raw.control === 'object' ? { paused: raw.control.paused === true, speed: READING_SPEEDS.includes(raw.control.speed) ? raw.control.speed : 'full', cap: validCap(raw.control.cap) ?? REQUEST_CAP_DEFAULT, by: String(raw.control.by ?? ''), at: raw.control.at ?? null } : { paused: false, speed: 'full', cap: REQUEST_CAP_DEFAULT, by: '', at: null },
       // Lines of code of each project's last primary-branch scan: { [projectId]: { scanId, loc, at } }.
       loc: raw.loc && typeof raw.loc === 'object' ? raw.loc : {},
       locReadAt: raw.locReadAt ?? null,
@@ -385,21 +396,27 @@ export class ValueMapStore {
 
   /** Paused or not, and how fast: an Admin's choice, kept across restarts. */
   get control() {
-    return this.#index.control ?? { paused: false, speed: 'full', by: '', at: null };
+    const c = this.#index.control ?? { paused: false, speed: 'full', by: '', at: null };
+    return { ...c, cap: validCap(c.cap) ?? REQUEST_CAP_DEFAULT };
   }
 
-  /** Pause or resume the reading, or change its speed ('full' or 'gentle'). Returns the control as it is now. */
-  setControl({ paused, speed } = {}, by = '', now = new Date()) {
+  /**
+   * Pause or resume the reading, change its speed ('full' or 'gentle'), or the cap on requests to Checkmarx One per 5
+   * minutes (0: none). Returns the control as it is now.
+   */
+  setControl({ paused, speed, cap } = {}, by = '', now = new Date()) {
     const c = this.control;
     const next = {
       paused: typeof paused === 'boolean' ? paused : c.paused,
       speed: READING_SPEEDS.includes(speed) ? speed : c.speed,
+      cap: validCap(cap) ?? c.cap,
       by,
       at: now.toISOString(),
     };
     this.#index.control = next;
     this.#dirtyIndex = true;
-    this.log(next.paused !== c.paused ? (next.paused ? 'reading paused' : 'reading resumed') : 'reading speed', { speed: next.speed, by });
+    const event = next.paused !== c.paused ? (next.paused ? 'reading paused' : 'reading resumed') : next.cap !== c.cap ? 'request cap' : 'reading speed';
+    this.log(event, { speed: next.speed, cap: next.cap, by });
     return next;
   }
 

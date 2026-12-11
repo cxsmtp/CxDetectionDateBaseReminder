@@ -7,11 +7,17 @@
  * first, every project's primary branch before the other branches), each project's lines of code (every 6 hours) and
  * the commit authors of the repositories scanned (every 12 hours). Each read is a background request: anything people
  * are waiting for goes first.
+ *
+ * Every request Value Map sends to Checkmarx One is counted, per tenant, over a rolling 5 minutes, and none is sent
+ * beyond the cap an Admin set (5,000 by default; src/cxone/request-meter.js): the reading waits for room instead.
  */
 import { listProjects } from '../cxone/projects.js';
 import { mapWithConcurrency } from '../cxone/client.js';
 import { readUsers } from '../govern/ingest.js';
-import { SNAPSHOT_FIGURES, mergePeople, snapshotOf, valueMapView } from '../value-map.js';
+import { RequestMeter } from '../cxone/request-meter.js';
+import { EXPORT_IDS, exportCatalog, valueMapSheets } from '../value-map-export.js';
+import { writeXlsx } from '../xlsx.js';
+import { REQUEST_CAP_MAX, REQUEST_CAP_MIN, SNAPSHOT_FIGURES, mergePeople, snapshotOf, validCap, valueMapView } from '../value-map.js';
 import { WINDOW_DAYS, compactAuthors, contributorsByWindow, licenceUsage, readTenantContributors } from '../contributors.js';
 import { logSafe } from './shared.js';
 
@@ -51,6 +57,7 @@ export function registerValueMapRoutes(app, d) {
   const scanTimes = new Map(); // tenant → the scans read in the last 5 minutes: { at, ms, rows, ok }
   const timing = new Map(); // tenant → its connection's retries and waits, after its last round
   const lastError = new Map(); // tenant → { at, text }: the last scan Checkmarx One failed on
+  const meters = new Map(); // tenant → its RequestMeter: Value Map's requests to Checkmarx One in the last 5 minutes
   const serverStarted = Date.now();
   /** What each tenant's reader is doing now ({ text, at }), and when its last minute's reading ended. */
   const activity = new Map();
@@ -58,6 +65,31 @@ export function registerValueMapRoutes(app, d) {
   const doing = (id, text) => activity.set(id, { text, at: new Date().toISOString() });
 
   const older = (iso, ms, now) => !iso || now - (Date.parse(iso) || 0) > ms;
+
+  /** This tenant's count of Value Map's requests to Checkmarx One, held to the cap its Admin set. */
+  function meterOf(id) {
+    let meter = meters.get(id);
+    if (!meter) {
+      const store = tenancy.current().valueMap;
+      meter = new RequestMeter({ cap: () => store.control.cap });
+      meters.set(id, meter);
+    }
+    return meter;
+  }
+
+  /**
+   * The connection, as Value Map uses it: each request (each page, each retry) counted, and held back while the
+   * tenant's cap is reached. Only what Value Map reads: people's own requests are never held back by it.
+   */
+  function metered(client, meter) {
+    return {
+      request: (path, options = {}) => client.request(path, { ...options, meter }),
+      paginate: (path, options = {}) => client.paginate(path, { ...options, meter }),
+      get timing() {
+        return client.timing;
+      },
+    };
+  }
 
   /** One project's new scans, oldest first, from where the last read stopped. */
   async function readScans(client, projectId) {
@@ -231,6 +263,7 @@ export function registerValueMapRoutes(app, d) {
       slowDowns: t?.retries?.[429] ?? 0,
       retries: t ? Object.values(t.retries).reduce((a, b) => a + b, 0) : 0,
       lastError: err && now - Date.parse(err.at) <= 15 * 60_000 ? err : null,
+      requests: meterOf(id).state(now),
     };
   }
 
@@ -260,7 +293,8 @@ export function registerValueMapRoutes(app, d) {
     busy.add(id);
     const started = Date.now();
     const sp = speedNow();
-    const client = session.client;
+    const meter = meterOf(id);
+    const client = metered(session.client, meter);
     const forced = nudged.delete(id);
     const idx = valueMap.index;
     const walkedBefore = valueMap.progress().walked;
@@ -316,7 +350,8 @@ export function registerValueMapRoutes(app, d) {
       console.warn(`[value map] ${logSafe(String(error.message))}`);
     } finally {
       const p = valueMap.progress();
-      valueMap.log('round', { read: p.walked - walkedBefore, walked: p.walked, scans: p.scans, ms: Date.now() - started, readers: sp.readers, speed: valueMap.control.speed, ...(roundError ? { error: roundError, next: 'in a minute' } : {}) });
+      const m = meter.state();
+      valueMap.log('round', { read: p.walked - walkedBefore, walked: p.walked, scans: p.scans, ms: Date.now() - started, readers: sp.readers, speed: valueMap.control.speed, requestsLast5Minutes: m.count, cap: m.cap, ...(roundError ? { error: roundError, next: 'in a minute' } : {}) });
       valueMap.sample();
       valueMap.flush();
       activity.delete(id);
@@ -411,6 +446,27 @@ export function registerValueMapRoutes(app, d) {
     res.send(text || `${JSON.stringify({ at: new Date().toISOString(), event: 'empty', note: 'Nothing read yet: the log starts when Value Map is first opened.' })}\n`);
   });
 
+  /**
+   * Download data: the figures chosen (?items=reported,people,…), with how each is worked out and the raw records
+   * behind them, as one .xlsx. The figures follow ?since= and ?branches= as the page does.
+   */
+  app.get('/api/labs/value-map/export', ...guard, (req, res) => {
+    const ids = [...new Set(String(req.query.items ?? '').split(',').map((x) => x.trim()).filter((x) => EXPORT_IDS.includes(x)))];
+    if (!ids.length) return res.status(400).json({ error: `Choose at least one figure: ${EXPORT_IDS.join(', ')}.` });
+    const sinceDays = Object.hasOwn(SINCE, String(req.query.since)) ? SINCE[String(req.query.since)] : null;
+    const now = new Date();
+    const { people, ai } = inputs();
+    const view = valueMapView(valueMap, { since: sinceDays ? new Date(now.getTime() - sinceDays * DAY).toISOString() : null, branches: req.query.branches === 'all' ? 'all' : 'primary', people, ai, now });
+    const sheets = valueMapSheets(ids, { store: valueMap, view, people, usage: usageOf(90, now.getTime()), now, sinceDays, progress: valueMap.progress() });
+    const file = writeXlsx(sheets, { at: now, title: 'Value Map data' });
+    valueMap.log('data downloaded', { figures: ids, sheets: sheets.map((x) => `${x.name} (${x.rows.length})`), by: req.user?.email ?? '' });
+    const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    res.set('Cache-Control', 'no-store');
+    res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.set('Content-Disposition', `attachment; filename="value-map-data-${stamp}.xlsx"`);
+    res.send(file);
+  });
+
   app.get('/api/labs/value-map/snapshots', ...guard, (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ snapshots: valueMap.snapshots });
@@ -440,6 +496,7 @@ export function registerValueMapRoutes(app, d) {
     view.snapshots = { count: list.length, first: list[0]?.at ?? null, last: list.at(-1)?.at ?? null, change: since ? null : changeOf(view.dashboard, view.branches) };
     res.json({
       ...view,
+      downloads: exportCatalog(),
       usage: usageOf(days, now.getTime()),
       licenceSettings: { licensed: idx.licence.licensed, locPerDeveloper: idx.licence.locPerDeveloper, bots: idx.licence.bots ?? [] },
     });
@@ -462,16 +519,21 @@ export function registerValueMapRoutes(app, d) {
     const before = valueMap.control;
     const paused = typeof req.body?.paused === 'boolean' ? req.body.paused : undefined;
     const speed = typeof req.body?.speed === 'string' ? req.body.speed : undefined;
-    if (paused === undefined && speed === undefined) return res.status(400).json({ error: 'Give paused (true or false) or speed (full or gentle).' });
+    const cap = req.body?.cap === undefined ? undefined : validCap(req.body.cap);
+    if (paused === undefined && speed === undefined && req.body?.cap === undefined) return res.status(400).json({ error: 'Give paused (true or false), speed (full or gentle) or cap (requests per 5 minutes).' });
     if (speed !== undefined && !Object.hasOwn(SPEED, speed)) return res.status(400).json({ error: 'The speed is full or gentle.' });
-    const after = valueMap.setControl({ paused, speed }, req.user?.email ?? '');
+    if (req.body?.cap !== undefined && cap === null) return res.status(400).json({ error: `The cap is a whole number of requests per 5 minutes: 0 (no cap), or ${REQUEST_CAP_MIN.toLocaleString('en')} to ${REQUEST_CAP_MAX.toLocaleString('en')}.` });
+    const after = valueMap.setControl({ paused, speed, cap: cap ?? undefined }, req.user?.email ?? '');
     valueMap.flush();
     // Resumed: the next round starts at once, carrying on where it stopped (nothing listed again).
     if (before.paused && !after.paused) lastTick.delete(tenancy.current().id);
-    const what = after.paused !== before.paused ? (after.paused ? 'paused reading the history from Checkmarx One' : 'resumed reading the history from Checkmarx One') : `reads the history at ${after.speed} speed`;
-    audit.record({ type: 'settings', outcome: 'changed', reason: `Value Map: ${what}${after.paused !== before.paused ? ` (speed ${after.speed})` : ''}.`, actor: await adminActor(req), details: { valueMap: { reading: { before: { paused: before.paused, speed: before.speed }, after: { paused: after.paused, speed: after.speed } } } } });
+    const capText = (n) => (n ? `at most ${n.toLocaleString('en')} requests to Checkmarx One per 5 minutes` : 'no cap on requests to Checkmarx One');
+    const what = after.paused !== before.paused ? (after.paused ? 'paused reading the history from Checkmarx One' : 'resumed reading the history from Checkmarx One')
+      : after.cap !== before.cap ? `reads the history with ${capText(after.cap)} (was ${before.cap ? before.cap.toLocaleString('en') : 'no cap'})`
+      : `reads the history at ${after.speed} speed`;
+    audit.record({ type: 'settings', outcome: 'changed', reason: `Value Map: ${what}${after.paused !== before.paused ? ` (speed ${after.speed})` : ''}.`, actor: await adminActor(req), details: { valueMap: { reading: { before: { paused: before.paused, speed: before.speed, cap: before.cap }, after: { paused: after.paused, speed: after.speed, cap: after.cap } } } } });
     if (!after.paused) tick().catch(() => {});
-    res.json({ paused: after.paused, speed: after.speed, by: after.by, at: after.at });
+    res.json({ paused: after.paused, speed: after.speed, cap: after.cap, by: after.by, at: after.at });
   }));
 
   app.put('/api/labs/value-map/licence', ...guard, requirePermission('integration.cxone'), asyncRoute(async (req, res) => {
