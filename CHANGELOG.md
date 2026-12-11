@@ -8,6 +8,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 
 | Version | Requests/s, failed | Report opens p95 | Triage polls p95 | Tests | Dependencies | Checkmarx One |
 | --- | --- | --- | --- | --- | --- | --- |
+| MZ-01.01.30 | 506 and 500/s, 0 (main 510 and 504, 0; two pairs, the same server code) | 3.6 and 4.7 s (2.4 and 3.9 s) | 227 and 164 ms (209 and 228 ms) | 1,305 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.29 | 481 and 468/s, 0 and 22 (main 469 and 469, 0; two pairs on a busy host, a 17 s stall in the second branch run) | 5.2 and 11.6 s (11.1 and 7.6 s) | 1.3 and 1.5 s (1.8 and 1.8 s) | 1,305 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.28 | 515 and 495/s, 0 (main 492 and 490, 0; two pairs, the same server code) | 3.2 and 6.0 s (8.6 and 5.2 s) | 302 and 608 ms (421 and 231 ms) | 1,301 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.27 | 488 and 496/s, 0 (main 470 and 504, 0; two pairs) | 6.5 and 5.3 s (6.2 and 5.9 s) | 916 and 557 ms (1.3 s and 395 ms) | 1,301 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
@@ -115,6 +116,12 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.25 | 501/s, 0 | 6.2 s | 689 ms | 331 | 0 | Scan 0d6b0f2e: SAST 4 / 19 / 38 / 77 + 5 API; fixed in MZ-01.00.26 |
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
+
+## MZ-01.01.30 — 2026-12-11 15:50 UTC · [#152](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/152)
+
+- **Signatures survive a longer outage of the signing service.** Publishing now tries each signature four times over about 15 minutes (waits of 2, 4 and 8 minutes), not three times a few minutes apart. MZ-01.01.29's image signature failed all three tries during a Sigstore outage; its file list, which in-app updates check, was signed.
+- **Nothing else changes.** The app's code is the same as MZ-01.01.29's.
+- **Status.** 1,305 tests pass (one is skipped when run as root and passes in CI), with 20 that drive the page in Chromium. `npm audit --omit=dev` finds nothing. Two benchmark pairs: 506 and 500 requests a second against main's 510 and 504, no failed request in any run, the same server code. No new Checkmarx One scan: the connector used for scans needs signing in again.
 
 ## MZ-01.01.29 — 2026-12-11 13:53 UTC · [#151](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/151)
 
