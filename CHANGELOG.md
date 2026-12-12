@@ -8,6 +8,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 
 | Version | Requests/s, failed | Report opens p95 | Triage polls p95 | Tests | Dependencies | Checkmarx One |
 | --- | --- | --- | --- | --- | --- | --- |
+| MZ-01.01.33 | 485 and 513/s, 0 (main 492 and 489, 0; two pairs, the same server code) | 4.5 and 5.2 s (3.7 and 3.9 s) | 399 and 337 ms (247 and 206 ms) | 1,317 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.32 | 510 and 516/s, 0 (main 507 and 514, 0; two pairs, the same server code) | 4.0 and 3.8 s (3.1 and 4.9 s) | 245 and 129 ms (223 and 254 ms) | 1,317 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.31 | 514 and 499/s, 0 (main 505, 522 and 504, 0; three main runs, four branch runs) | 4.4 and 5.0 s (3.5, 5.3 and 5.7 s) | 253 and 211 ms (186, 180 and 414 ms) | 1,317 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.30 | 506 and 500/s, 0 (main 510 and 504, 0; two pairs, the same server code) | 3.6 and 4.7 s (2.4 and 3.9 s) | 227 and 164 ms (209 and 228 ms) | 1,305 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
@@ -118,6 +119,14 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.25 | 501/s, 0 | 6.2 s | 689 ms | 331 | 0 | Scan 0d6b0f2e: SAST 4 / 19 / 38 / 77 + 5 API; fixed in MZ-01.00.26 |
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
+
+## MZ-01.01.33 — 2026-12-11 19:24 UTC · [#155](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/155)
+
+- **Value Map in every language.** Value Map had shown in English in all fourteen other languages. Every tab, figure and **?** explanation, the reading bar (pause, speed, the cap on requests) and **Download data** are now translated. The workbook's sheet names stay in English on the page, as the downloaded file has them.
+- **The other newer pages too.** People & roles' permission names, Impact, the Cx Credits Calculator, first-run hints and the jump palette (Ctrl K): 469 entries in each language in all.
+- **Large numbers no longer stop a sentence being translated.** A sentence such as "History read: 1,233 of 37,000 completed scans" is translated whatever the counts and however the browser writes numbers.
+- **On a phone, a table's labels are the column names.** A cell's label had carried its column's whole explanation as well.
+- **Status.** 1,317 tests pass (one is skipped when run as root and passes in CI), with 20 that drive the page in Chromium; every language passes the translation check with nothing missing. `npm audit --omit=dev` finds nothing. Two benchmark pairs, the same server code: 485 and 513 requests a second against main's 492 and 489, no failed request; the tails within the spread seen today (see docs/performance.md). No new Checkmarx One scan: the connector used for scans needs signing in again.
 
 ## MZ-01.01.32 — 2026-12-11 16:56 UTC · [#154](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/154)
 

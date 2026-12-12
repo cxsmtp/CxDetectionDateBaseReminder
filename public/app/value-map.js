@@ -287,11 +287,13 @@ function renderCharts(v) {
     const max = Math.max(1, ...rows.map((r) => series.reduce((n, [k]) => n + (r[k] ?? 0), 0)));
     return `<div class="vm-bars" style="--h:${height}px">${rows.map((r) => `<span class="vm-col" title="${escapeHtml(`${r.month}: ${series.map(([k, l]) => `${l} ${n0(r[k] ?? 0)}`).join(', ')}`)}">${series.map(([k, , cls]) => `<i class="${cls}" style="height:${((r[k] ?? 0) / max) * 100}%"></i>`).join('')}<em>${escapeHtml(r.month.slice(2))}</em></span>`).join('')}</div>`;
   };
-  const key = (series) => `<span class="vm-key">${series.map(([, l, cls]) => `<span><i class="${cls}"></i>${l}</span>`).join('')}</span>`;
+  // A series named from the tenant's data (where scans came from) is a name, never translated; "Other" and the
+  // lifecycle's words are.
+  const key = (series) => `<span class="vm-key">${series.map(([, l, cls, name]) => `<span${name ? ' translate="no"' : ''}><i class="${cls}"></i>${escapeHtml(l)}</span>`).join('')}</span>`;
   const life = [['reported', 'Reported', 'c-rep'], ['fixed', 'Fixed in code', 'c-fix'], ['changedAway', 'Changed away', 'c-chg'], ['reoccurred', 'Reoccurred', 'c-reo']];
   const top = v.integrations.slice(0, 5).map((i) => i.origin);
   const scanRows = months.map((m) => ({ month: m.month, ...Object.fromEntries(top.map((o, i) => [`o${i}`, m.origins?.[o] ?? 0])), other: Object.entries(m.origins ?? {}).filter(([o]) => !top.includes(o)).reduce((n, [, c]) => n + c, 0) }));
-  const scanSeries = [...top.map((o, i) => [`o${i}`, o, `c-o${i}`]), ['other', 'Other', 'c-oth']];
+  const scanSeries = [...top.map((o, i) => [`o${i}`, o, `c-o${i}`, true]), ['other', 'Other', 'c-oth']];
   $('vm-charts').innerHTML = months.length
     ? [['Findings, month by month', life, months, DEFINE.chartFindings], ['Scans by integration', scanSeries, scanRows, DEFINE.chartScans]].map(([title, series, rows, define]) => {
         const help = helpTip(define, { className: 'help-note vm-tip' });
@@ -396,7 +398,7 @@ function renderDownload(v) {
   const key = all.join(',');
   if (vm.downloadKey !== key) {
     vm.downloadKey = key;
-    const item = (i) => `<label class="vm-dl-item"><input type="checkbox" data-vm-pick="${escapeHtml(i.id)}"${vm.picked.has(i.id) ? ' checked' : ''}><span>${escapeHtml(i.label)}<small>${escapeHtml(i.raw.length ? i.raw.join(', ') : 'no raw sheet')}</small></span></label>`;
+    const item = (i) => `<label class="vm-dl-item"><input type="checkbox" data-vm-pick="${escapeHtml(i.id)}"${vm.picked.has(i.id) ? ' checked' : ''}><span>${escapeHtml(i.label)}${i.raw.length ? `<small translate="no">${escapeHtml(i.raw.join(', '))}</small>` : '<small>no raw sheet</small>'}</span></label>`;
     box.innerHTML = `<div class="vm-dl-bar"><span class="hint" id="vm-dl-scope"></span><span class="vm-dl-actions"><button type="button" class="sm" data-vm-pick-all="1">Select all</button><button type="button" class="sm" data-vm-pick-all="0">Clear</button></span></div>`
       + `<div class="vm-dl-groups">${groups.map((g, n) => `<fieldset class="vm-dl-group"><legend><label><input type="checkbox" data-vm-pick-group="${n}"> ${escapeHtml(g.group)}</label></legend>${g.items.map(item).join('')}</fieldset>`).join('')}</div>`
       + `<div class="vm-dl-sum"><span id="vm-dl-sheets"></span><button type="button" class="primary" id="vm-dl-go">Download workbook</button></div>`
@@ -419,9 +421,10 @@ function downloadSummary(v = vm.data) {
   const since = $('vm-since').selectedOptions?.[0]?.textContent ?? 'the first scan';
   const p = v.progress;
   $('vm-dl-scope').innerHTML = `Figures for <b>since ${escapeHtml(since)}</b> · <b>${$('vm-branches').value === 'all' ? 'all' : 'primary'}</b> branches (change these at the top).${p.scans && !p.done ? ` History read: <b>${n1((p.walked / p.scans) * 100)}%</b>; the figures so far, and the workbook says so.` : ''}`;
-  const chip = (name, cls) => `<span class="vm-dl-chip ${cls}">${escapeHtml(name)}</span>`;
+  // The sheets' own names, as the workbook has them (in English): never translated, or they would not match it.
+  const chip = (name, cls) => `<span class="vm-dl-chip ${cls}" translate="no">${escapeHtml(name)}</span>`;
   $('vm-dl-sheets').innerHTML = items.length
-    ? `${items.length} ${items.length === 1 ? 'choice' : 'choices'} → sheets: ${chip('Figures', 's1')}${chip('How it is calculated', 's2')}${raw.map((r) => chip(r, 's3')).join('')}`
+    ? `<span>${items.length} ${items.length === 1 ? 'choice' : 'choices'} → sheets:</span> ${chip('Figures', 's1')}${chip('How it is calculated', 's2')}${raw.map((r) => chip(r, 's3')).join('')}`
     : 'Choose at least one figure.';
   $('vm-dl-go').disabled = !items.length;
 }

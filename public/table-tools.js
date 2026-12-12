@@ -413,7 +413,7 @@ function labelCells(table) {
     if (rows.some((r) => [...r.cells].some((td) => td.hasAttribute('data-label') && !td.__ttLabel))) return;
     table.classList.add('tt-stack');
   }
-  const labels = heads.map((th) => textOf(th));
+  const labels = heads.map((th) => headText(th)); // the heading's own words, not its ? and explanation
   for (const row of rows) {
     if (row.__ttLabels === labels.join('|') || row.cells.length !== heads.length) continue;
     row.__ttLabels = labels.join('|');
