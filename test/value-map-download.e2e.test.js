@@ -97,6 +97,9 @@ test('every figure, worked out again from its raw sheet as its logic says', asyn
     const reported = sum(months, 'Reported');
     const fixed = sum(months, 'Fixed in code');
     if (reported) assert.equal(figureOf(figs, 'Fixed in code, share'), Math.round((fixed / reported) * 1000) / 10, `${label}: fixed share`);
+    if (reported) assert.equal(figureOf(figs, 'Reoccurred, share'), Math.round((sum(months, 'Reoccurred') / reported) * 1000) / 10, `${label}: reoccurred share, of reported`);
+    // Each issue once: reported = open now + fixed in code + changed away (all time, primary branches; no project removed).
+    if (since === 'all' && branches === 'primary') assert.equal(reported, figureOf(figs, 'Open now', '') + fixed + sum(months, 'Changed away'), `${label}: the totals add up`);
     assert.ok(reported > 0, `${label}: something reported`);
     // Month by month: each month's figure is that month's sum.
     for (const m of [...new Set(months.map((x) => x.Month))]) assert.equal(figs.find((f) => f.Figure === 'Reported' && f.Breakdown === m)?.Value ?? 0, sum(months.filter((x) => x.Month === m), 'Reported'), `${label}: ${m}`);

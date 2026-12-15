@@ -1290,12 +1290,14 @@ Early features, in their own **Labs** section at the bottom of the menu (it was 
 
 What the tenant's Checkmarx One has been used for since its first scan, and the value it brought (from MZ-01.01.24). It needs **Labs** and **Labs: Value Map** on the role. One compact dashboard is on top, the detail is in tabs below, and the value report is downloaded as slides. Everything is read from the tenant's own Checkmarx One and the git hosts under Settings, in the background, once someone first opens it. The whole story is in [Value Map](value-map.md).
 
-- **The findings lifecycle**, each issue once per project:
+- **The findings lifecycle**, each issue once, in its latest state, so **reported = open now + fixed in code + changed away**:
   - **reported**;
-  - **fixed in code**: gone from the next scan with nothing like it in its place;
+  - **fixed in code**: gone with nothing like it in its place, and still gone (one that comes back leaves "fixed");
   - **changed away**: gone, but the same rule in the same file, or the same vulnerability in the same package, was newly reported, so the code changed rather than being fixed;
-  - **reoccurred**: back after a fix;
+  - **reoccurred**: came back after a fix, each issue once;
+  - **came back**: every return counted, per project. Many mean that project's scans do not report the same results each time, and the bar names it;
   - **open now**, and **days to fix**.
+- **Counted again once.** A history read before MZ-01.01.34 counted every disappearance as a fix and every return as a reoccurrence. It is read again from Checkmarx One the first time MZ-01.01.34 starts; the bar says "Counting again" until it is done.
 - **Since and Branches.** **Since** sets the period: the first scan, 12 months, 90 days or 30 days. **Branches** counts primary branches only, or all branches.
 - **Usage**:
   - scans and failed scans;

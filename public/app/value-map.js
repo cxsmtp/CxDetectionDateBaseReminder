@@ -31,12 +31,13 @@ export async function loadValueMap({ quiet = false } = {}) {
 
 // What each figure, chart and column means: behind the ? beside its name.
 const DEFINE = {
-  reported: 'Every security issue Checkmarx One reported in the period, counted once per project however many scans report it again. With "primary" branches chosen, the primary branch\'s issues; with "all", each issue once whatever branch reports it. An issue is one result of one engine (SAST, SCA, IaC, …), followed from scan to scan by Checkmarx One\'s similarity ID.',
-  fixed: 'Issues gone from the next scan of their branch with nothing like them newly reported in their place: the code was fixed. An issue whose engine did not run in that scan is not counted as fixed. The share is of the findings reported.',
-  changedAway: 'Issues gone from the next scan, but in that same scan a new issue of the same kind appeared in the same place (the same rule in the same file, or the same vulnerability in the same package). Most likely the code moved or changed rather than being fixed, so Checkmarx One could not match the two. The share is of all issues that closed (fixed in code plus changed away).',
-  reoccurred: 'Issues that came back in a later scan after they had been fixed in code. The share is of the issues fixed in code.',
+  reported: 'Every security issue Checkmarx One reported in the period, each once however many scans report it again. An issue is one result of one engine (SAST, SCA, IaC, …), followed from scan to scan by Checkmarx One\'s similarity ID. With "primary" branches chosen, the primary branch\'s issues; with "all", each issue once whatever branch reports it. Reported = open + fixed in code + changed away.',
+  fixed: 'Issues gone from their branch\'s latest scans with nothing like them newly reported in their place: the code was fixed. Each issue once, while it stays gone: one that came back is no longer counted here (see Reoccurred). An issue whose engine did not run in a scan is never counted as fixed. With "all", gone from every branch that reported it. The share is of the issues reported.',
+  changedAway: 'Issues gone from a scan, but in that same scan a new issue of the same kind appeared in the same place (the same rule in the same file, or the same vulnerability in the same package). Most likely the code moved or changed rather than being fixed, so Checkmarx One could not match the two; the new one counts as reported. The share is of all issues that closed (fixed in code plus changed away).',
+  reoccurred: 'Issues that came back in a later scan after they had been fixed in code, each once however many times it came back. The share is of the issues reported. "Back N times" counts every return: many mean some scans do not report the same results each time (part of the code, or an engine, missing from them).',
+  returns: 'Times this project\'s issues came back after a fix, every return counted. Many mean its scans do not report the same results each time: each issue is still counted once.',
   open: 'Issues in the latest scan read of each project\'s primary branch, projects removed from Checkmarx One left out. The bar splits them by severity: critical, high, medium, low and info. While the history is still being read, it is the latest scan read so far.',
-  days: 'The average number of days from the scan that first found an issue to the first scan it was gone from, over the issues fixed in code.',
+  days: 'The average number of days from the scan that first found an issue to the scan it has been gone from since, over the issues fixed in code. One that came back keeps the day it was first found.',
   scans: 'Every scan started in the period, on every branch and with every outcome (completed, failed, canceled). "Failed": scans Checkmarx One marked as failed.',
   projects: 'Projects in the tenant\'s Checkmarx One, removed ones left out. Active: scanned in the last 30 days. Dormant: not scanned in the last 90 days, or never.',
   branches: 'Branches scanned in the period, each project\'s branches counted apart (main in two projects is two branches).',
@@ -136,13 +137,13 @@ function render() {
   // How far the history has been read (the bar at the bottom says more).
   $('vm-progress').innerHTML = !p.scans
     ? `<span>${v.error ? escapeHtml(v.error) : 'Reading the tenant\'s projects and scans from Checkmarx One… the figures fill in as it goes.'}</span>`
-    : `<span class="vm-bar" style="--p:${Math.round((p.walked / p.scans) * 100)}%"></span> <span>History read: ${n0(p.walked)} of ${n0(p.scans)} completed scans (primary branches ${p.primaryDone ? 'done' : `${n0(p.primaryWalked)} of ${n0(p.primaryScans)}`}).</span>${p.done ? ' <span>Up to date; new scans are read every hour.</span>' : ' <span>The figures grow as more is read.</span>'}${snapshotLine(v)}${v.error ? ` <span class="status error">${escapeHtml(v.error)}</span>` : ''}`;
+    : `<span class="vm-bar" style="--p:${Math.round((p.walked / p.scans) * 100)}%"></span> <span>History read: ${n0(p.walked)} of ${n0(p.scans)} completed scans (primary branches ${p.primaryDone ? 'done' : `${n0(p.primaryWalked)} of ${n0(p.primaryScans)}`}).</span>${p.done ? ' <span>Up to date; new scans are read every hour.</span>' : ' <span>The figures grow as more is read.</span>'}${snapshotLine(v)}${v.error ? ` <span class="status error">${escapeHtml(v.error)}</span>` : ''}${countingLine(v)}`;
   const usageTone = u.state === 'high' ? 'bad' : u.state === 'low' ? 'warn' : u.state === 'equal' ? 'ok' : '';
   $('vm-dash').innerHTML = [
     fig('Findings reported', n0(d.reported) + c('reported'), 'each issue once', '', DEFINE.reported),
     fig('Fixed in code', n0(d.fixed) + c('fixed'), `${pct(d.fixedShare)} of reported`, 'ok', DEFINE.fixed),
     fig('Changed away', n0(d.changedAway) + c('changedAway'), `${pct(d.changedAwayShare)} of closures`, 'warn', DEFINE.changedAway),
-    fig('Reoccurred', n0(d.reoccurred) + c('reoccurred'), `${pct(d.reoccurredShare)} of fixes`, d.reoccurred ? 'bad' : '', DEFINE.reoccurred),
+    fig('Reoccurred', n0(d.reoccurred) + c('reoccurred'), `${pct(d.reoccurredShare)} of reported${d.returns > d.reoccurred ? ` · back ${n0(d.returns)} times` : ''}`, d.reoccurred ? 'bad' : '', DEFINE.reoccurred),
     fig('Open now', n0(d.open) + c('open'), sevBar(d.openBy, d.open), '', DEFINE.open),
     fig('Days to fix', (d.avgFixDays === null ? '—' : n1(d.avgFixDays)) + c('avgFixDays'), 'on average', '', DEFINE.days),
     fig('Scans', n0(d.scans) + c('scans'), `${n0(d.failedScans)} failed`, '', DEFINE.scans),
@@ -164,6 +165,20 @@ function render() {
   renderLicence(v);
   renderReport();
   loadSnapshots(v);
+}
+
+/**
+ * Counting each issue once (from MZ-01.01.34): while a history counted the old way is read again, say so; and when issues
+ * keep coming back, say where (those projects' scans do not report the same results each time).
+ */
+function countingLine(v) {
+  const d = v.dashboard;
+  const parts = [];
+  if (v.recountedAt && !v.progress.done) parts.push('<span class="status warn">Counting again, each issue once: the history is read again from Checkmarx One, and the figures grow as it goes.</span>');
+  if (d.returns >= Math.max(100, 2 * d.reoccurred) && d.returnsTop?.length) {
+    parts.push(`<span class="status warn">Issues came back ${n0(d.returns)} times: some scans do not report the same results each time. Each issue is counted once. Most of all in:</span> <span translate="no">${d.returnsTop.map((p) => `${escapeHtml(p.name)} (${n0(p.returns)})`).join(', ')}</span>`);
+  }
+  return parts.length ? ` ${parts.join(' ')}` : '';
 }
 
 /** "Snapshot of …": the last one kept, and the change chips' ?. */
@@ -320,8 +335,8 @@ function renderLifecycle(v) {
 }
 
 function renderProjects(v) {
-  const rows = v.projects.map((p) => `<tr class="${p.removed ? 'vm-removed' : ''}"><td><details><summary>${escapeHtml(p.name)}${p.removed ? ' <span class="badge">removed</span>' : ''}${p.dormant && !p.removed ? ' <span class="badge warn">dormant</span>' : ''}</summary>${p.branches.length ? `<table class="vm-sub"><tbody>${p.branches.map((b) => `<tr><td>${escapeHtml(b.name || '(no branch)')}${b.primary ? ' <span class="badge ok">primary</span>' : ''}</td>${td(`${n0(b.walked)} / ${n0(b.completed)} read`, true)}${td(n0(b.reported), true)}${td(n0(b.fixed), true)}${td(n0(b.changedAway), true)}${td(n0(b.reoccurred), true)}${td(n0(b.open), true)}${td(day(b.last), true)}</tr>`).join('')}</tbody></table>` : ''}</details></td>${td(escapeHtml(p.primary || '—'))}${td(n0(p.scans), true)}${td(n0(p.reported), true)}${td(n0(p.fixed), true)}${td(n0(p.changedAway), true)}${td(n0(p.reoccurred), true)}${td(`${n0(p.open)} ${sevBar(Object.fromEntries(Object.entries(p.openBy ?? {}).map(([k, n]) => [{ c: 'CRITICAL', h: 'HIGH', m: 'MEDIUM', l: 'LOW', i: 'INFO' }[k], n])), p.open)}`, true)}${td(p.avgFixDays === null ? '—' : n1(p.avgFixDays), true)}${td(day(p.lastScan), true)}</tr>`);
-  $('vm-projects').innerHTML = `<div class="vm-tools"><span class="hint">Open a project for its branches (scans read, and each branch's own counts).</span>${exportButton('projects')}</div>${tableHtml([{ label: 'Project', help: DEFINE.project }, { label: 'Primary branch', help: DEFINE.primaryBranch }, { label: 'Scans', num: true, help: DEFINE.scansCol }, { label: 'Reported', num: true, help: DEFINE.reported }, { label: 'Fixed', num: true, help: DEFINE.fixed }, { label: 'Changed away', num: true, help: DEFINE.changedAway }, { label: 'Reoccurred', num: true, help: DEFINE.reoccurred }, { label: 'Open', num: true, help: DEFINE.openCol }, { label: 'Days to fix', num: true, help: DEFINE.daysCol }, { label: 'Last scan', num: true, help: DEFINE.lastScan }], rows)}`;
+  const rows = v.projects.map((p) => `<tr class="${p.removed ? 'vm-removed' : ''}"><td><details><summary>${escapeHtml(p.name)}${p.removed ? ' <span class="badge">removed</span>' : ''}${p.dormant && !p.removed ? ' <span class="badge warn">dormant</span>' : ''}</summary>${p.branches.length ? `<table class="vm-sub"><tbody>${p.branches.map((b) => `<tr><td>${escapeHtml(b.name || '(no branch)')}${b.primary ? ' <span class="badge ok">primary</span>' : ''}</td>${td(`${n0(b.walked)} / ${n0(b.completed)} read`, true)}${td(n0(b.reported), true)}${td(n0(b.fixed), true)}${td(n0(b.changedAway), true)}${td(n0(b.reoccurred), true)}${td(n0(b.open), true)}${td(day(b.last), true)}</tr>`).join('')}</tbody></table>` : ''}</details></td>${td(escapeHtml(p.primary || '—'))}${td(n0(p.scans), true)}${td(n0(p.reported), true)}${td(n0(p.fixed), true)}${td(n0(p.changedAway), true)}${td(n0(p.reoccurred), true)}${td(`${n0(p.open)} ${sevBar(Object.fromEntries(Object.entries(p.openBy ?? {}).map(([k, n]) => [{ c: 'CRITICAL', h: 'HIGH', m: 'MEDIUM', l: 'LOW', i: 'INFO' }[k], n])), p.open)}`, true)}${td(p.avgFixDays === null ? '—' : n1(p.avgFixDays), true)}${td(n0(p.returns ?? 0), true)}${td(day(p.lastScan), true)}</tr>`);
+  $('vm-projects').innerHTML = `<div class="vm-tools"><span class="hint">Open a project for its branches (scans read, and each branch's own counts).</span>${exportButton('projects')}</div>${tableHtml([{ label: 'Project', help: DEFINE.project }, { label: 'Primary branch', help: DEFINE.primaryBranch }, { label: 'Scans', num: true, help: DEFINE.scansCol }, { label: 'Reported', num: true, help: DEFINE.reported }, { label: 'Fixed', num: true, help: DEFINE.fixed }, { label: 'Changed away', num: true, help: DEFINE.changedAway }, { label: 'Reoccurred', num: true, help: DEFINE.reoccurred }, { label: 'Open', num: true, help: DEFINE.openCol }, { label: 'Days to fix', num: true, help: DEFINE.daysCol }, { label: 'Came back', num: true, help: DEFINE.returns }, { label: 'Last scan', num: true, help: DEFINE.lastScan }], rows)}`;
 }
 
 function renderBranches(v) {

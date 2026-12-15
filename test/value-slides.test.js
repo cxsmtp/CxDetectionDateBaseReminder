@@ -65,10 +65,14 @@ test('each slide says what the figures show', () => {
     dashboard: { reported: 1000, fixed: 600, fixedShare: 60, changedAway: 80, changedAwayShare: 11.8, reoccurred: 40, reoccurredShare: 6.7, open: 320, openBy: { CRITICAL: 5, HIGH: 30 }, avgFixDays: 21.5, scans: 5000, failedScans: 12, projects: 40, activeProjects: 30, dormantProjects: 6, branches: 90, integrations: 4, topIntegration: 'GitHub', people: 55, bots: 4, botScans: 900, ai: null },
     usage: { days: 90, bots: 2, licence: { known: true, developers: 48, loc: 900_000_000, byLoc: 60, extra: 12, locPerDeveloper: 15_000_000, counted: 60, licensed: 50, pct: 120, state: 'high' } },
   };
-  assert.match(slidePoints('summary', view)[0], /1,000 issues reported; 600 fixed in code \(60%\)/);
+  assert.match(slidePoints('summary', view)[0], /1,000 issues reported, each once; 600 fixed in code and still gone \(60%\)/);
   assert.match(slidePoints('licence', view)[1], /60 developers at 15,000,000 lines each, 12 more than the developers/);
   const next = slidePoints('next', view).join(' ');
   assert.match(next, /6 projects not scanned for 90 days/);
-  assert.match(next, /6.7% of fixes came back/);
+  assert.match(next, /6.7% of issues came back after a fix/);
+  assert.doesNotMatch(next, /times, most of all/, 'no returns: no word on them');
+  // Issues that keep coming back: the projects named, to check their scans.
+  const flapping = { ...view, dashboard: { ...view.dashboard, returns: 9_000, returnsTop: [{ name: 'VFS-NGP/evisa-ngp', returns: 8_500 }] } };
+  assert.match(slidePoints('next', flapping).join(' '), /Issues came back 9,000 times, most of all in VFS-NGP\/evisa-ngp: check those projects' scans cover the same code and engines each time\./);
   assert.match(next, /above the licence \(120%\)/);
 });

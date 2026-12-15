@@ -17,7 +17,7 @@ import { readUsers } from '../govern/ingest.js';
 import { RequestMeter } from '../cxone/request-meter.js';
 import { EXPORT_IDS, exportCatalog, valueMapSheets } from '../value-map-export.js';
 import { writeXlsx } from '../xlsx.js';
-import { REQUEST_CAP_MAX, REQUEST_CAP_MIN, SNAPSHOT_FIGURES, mergePeople, snapshotOf, validCap, valueMapView } from '../value-map.js';
+import { COUNTING, REQUEST_CAP_MAX, REQUEST_CAP_MIN, SNAPSHOT_FIGURES, mergePeople, snapshotOf, validCap, valueMapView } from '../value-map.js';
 import { WINDOW_DAYS, compactAuthors, contributorsByWindow, licenceUsage, readTenantContributors } from '../contributors.js';
 import { logSafe } from './shared.js';
 
@@ -428,7 +428,7 @@ export function registerValueMapRoutes(app, d) {
     const list = valueMap.snapshots;
     const now = snapshotOf(dashboard);
     for (let i = list.length - 1; i >= 0; i -= 1) {
-      const then = list[i][branches];
+      const then = list[i].counting === COUNTING ? list[i][branches] : null; // counted another way: not comparable
       if (!then) continue;
       const diff = Object.fromEntries(SNAPSHOT_FIGURES.filter((k) => typeof now[k] === 'number' && typeof then[k] === 'number' && now[k] !== then[k]).map((k) => [k, Math.round((now[k] - then[k]) * 10) / 10]));
       if (Object.keys(diff).length) return { at: list[i].at, by: diff };
