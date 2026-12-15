@@ -227,7 +227,9 @@ function renderSnapshots(v) {
     const d = then === null || then === undefined ? 0 : Math.round((now - then) * 10) / 10;
     return td(`${n0(now)}${d ? ` <span class="vm-delta ${d > 0 ? 'up' : 'down'}">(${d > 0 ? '+' : '−'}${n1(Math.abs(d))})</span>` : ''}`, true);
   };
-  const rows = list.map((s, i) => [s, list[i - 1]]).reverse().map(([s, prev]) => `<tr>${td(escapeHtml(new Date(s.at).toLocaleString()))}${cell(s.walked, prev?.walked)}${SNAP_COLUMNS.map(([, get]) => cell(get(s, b), prev ? get(prev, b) : null)).join('')}</tr>`);
+  // Kept before MZ-01.01.34 (every disappearance a fix): marked, and never compared with one counted each issue once.
+  const counted = (s) => s?.counting === v.counting;
+  const rows = list.map((s, i) => [s, counted(s) === counted(list[i - 1]) ? list[i - 1] : null]).reverse().map(([s, prev]) => `<tr class="${counted(s) ? '' : 'vm-old-count'}">${td(`${escapeHtml(new Date(s.at).toLocaleString())}${counted(s) ? '' : ' <span class="badge" title="Counted before each issue was counted once (MZ-01.01.34): not comparable with the newer snapshots">old counting</span>'}`)}${cell(s.walked, prev?.walked)}${SNAP_COLUMNS.map(([, get]) => cell(get(s, b), prev ? get(prev, b) : null)).join('')}</tr>`);
   const head = [{ label: 'Taken', help: DEFINE.snapTaken }, { label: 'Scans read', num: true, help: DEFINE.snapRead }, ...SNAP_COLUMNS.map(([label, , k]) => ({ label, num: true, help: DEFINE[k] }))];
   box.innerHTML = `<div class="vm-tools"><span class="hint">The figures kept with their time, newest first, ${b === 'all' ? 'all branches' : 'primary branches'}, since the first scan. ${escapeHtml(DEFINE.snapChange)} A snapshot is kept once the whole history has been read, then after each later reading that found something new (new scans are read every hour), at most one an hour.</span>${exportButton('snapshots')}</div>${tableHtml(head, rows, { empty: 'No snapshot yet: the first is kept once the whole history has been read.' })}`;
 }

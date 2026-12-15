@@ -4849,6 +4849,7 @@ td .vm-sev { display: inline-flex; width: 70px; vertical-align: middle; margin: 
 .vm-control select { font-size: 12px; padding-block: 2px; }
 .vm-control input[type="number"] { width: 7.5em; font-size: 12px; padding-block: 2px; font-variant-numeric: tabular-nums; }
 .vm-capped { color: var(--warn); font-weight: 600; }
+.vm-table tr.vm-old-count td { color: var(--muted); }
 /* Value Map → Download data: a checkbox per figure, by group; the sheets the workbook will have. */
 .vm-dl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
 .vm-dl-actions { display: inline-flex; gap: 6px; margin-inline-start: auto; }
