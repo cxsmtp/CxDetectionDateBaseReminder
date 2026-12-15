@@ -70,9 +70,13 @@ async function start(dataDir, env = {}) {
     await sleep(100);
   }
   const admin = browser(base);
-  if (!(await admin('POST', '/api/session/password', { email: 'admin@acme.io', password: NEXT_PASSWORD })).body?.signedIn) {
-    await admin('POST', '/api/session/password', { email: 'admin@acme.io', password: FIRST_PASSWORD });
+  // The server says "running on" before it creates the first administrator (src/server.js): sign in once that is done.
+  for (let signedIn = false; !signedIn; await sleep(100)) {
+    if (Date.now() > end) throw new Error(`could not sign in:\n${log}`);
+    if ((await admin('POST', '/api/session/password', { email: 'admin@acme.io', password: NEXT_PASSWORD })).body?.signedIn) break;
+    if (!(await admin('POST', '/api/session/password', { email: 'admin@acme.io', password: FIRST_PASSWORD })).body?.signedIn) continue;
     assert.equal((await admin('POST', '/api/me/password', { current: FIRST_PASSWORD, next: NEXT_PASSWORD })).status, 200);
+    signedIn = true;
   }
   const handle = {
     dataDir,
