@@ -133,6 +133,8 @@ These now have separate entries.
 
 **Added after collection.** Six entries were translated afterwards and then reviewed twice in all nine languages: the date-range "From"/"To", the code-author confidence badges "Sure", "Check" and "Unsure", and the calendar "Last month".
 
+**Changed in MZ-01.01.34.** 12 entries in all fourteen languages, for Value Map's counting of each issue once: the explanations of Reported, Fixed in code, Changed away, Reoccurred and Days to fix (rewritten; their old wording removed), the **Came back** column and its explanation, the Reoccurred tile's "back N times", the notices "Counting again" and "Issues came back N times", and the **old counting** mark on earlier snapshots.
+
 **Added in MZ-01.01.33.** 469 entries in all fourteen languages, for pages added since MZ-01.01.21 and never collected:
 - **Labs → Value Map** (230): every tab, figure and **?** explanation, the reading bar (pause, speed, the cap on requests), **Download data**, and its messages. The workbook's sheet names stay in English on the page (marked `translate="no"`), as the downloaded file has them; so do the names of integrations in the charts.
 - **People & roles** (122): each role's permission as the matrix names it ("Admin: Labs: Value Map").
