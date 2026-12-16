@@ -32,11 +32,11 @@ const RAW = {
   },
   projects: {
     name: 'Raw · Projects',
-    columns: ['Project', 'Project ID', 'Removed', 'Created', 'Has a repository', 'Primary branch', 'Scans (every branch, every outcome)', 'Last scan', 'Active (scanned in 30 days)', 'Dormant (not in 90 days)', 'Reported', 'Fixed in code', 'Changed away', 'Reoccurred', 'Days to fix, summed', 'Issues fixed, timed', 'Average days to fix', 'Open now', ...SEVERITIES.map((s) => `Open ${s.toLowerCase()}`)],
+    columns: ['Project', 'Project ID', 'Removed', 'Created', 'Has a repository', 'Primary branch', 'Scans (every branch, every outcome)', 'Last scan', 'Active (scanned in 30 days)', 'Dormant (not in 90 days)', 'Reported', 'Fixed in code', 'Changed away', 'Reoccurred', 'Days to fix, summed', 'Issues fixed, timed', 'Average days to fix', 'Came back (times)', 'Open now', ...SEVERITIES.map((s) => `Open ${s.toLowerCase()}`)],
     *rows(c) {
       for (const p of c.view.projects) {
         const open = Object.fromEntries(Object.entries(p.openBy ?? {}).map(([v, n]) => [SEVERITY_OF[v] ?? 'INFO', n]));
-        yield [p.name, p.projectId, p.removed, date(p.createdAt), p.repo, p.primary, p.scans, date(p.lastScan), p.active, p.dormant, p.reported, p.fixed, p.changedAway, p.reoccurred, Math.round((p.fixDays ?? 0) * 10) / 10, p.fixCount ?? 0, p.avgFixDays, p.open, ...SEVERITIES.map((s) => open[s] ?? 0)];
+        yield [p.name, p.projectId, p.removed, date(p.createdAt), p.repo, p.primary, p.scans, date(p.lastScan), p.active, p.dormant, p.reported, p.fixed, p.changedAway, p.reoccurred, Math.round((p.fixDays ?? 0) * 10) / 10, p.fixCount ?? 0, p.avgFixDays, p.returns ?? 0, p.open, ...SEVERITIES.map((s) => open[s] ?? 0)];
       }
     },
   },
@@ -160,27 +160,27 @@ const BR = (c) => (c.branches === 'all' ? 'Level = project' : 'Level = branch an
 export const EXPORT_ITEMS = [
   { id: 'reported', group: 'Findings', label: 'Reported', raw: ['findingsByMonth'], source: SRC.results,
     figures: (c) => [['Reported', '', c.d.reported, 'issues', 'period']],
-    definition: 'Every security issue Checkmarx One reported in the period, counted once per project however many scans report it again. Primary: the primary branch\'s issues; all: each issue once whatever branch reports it.',
+    definition: 'Every security issue Checkmarx One reported in the period, each once however many scans report it again (one issue: one result of one engine, by its similarity ID). Primary: the primary branch\'s issues; all: each issue once whatever branch reports it. Reported = open + fixed in code + changed away.',
     formula: 'Sum of Reported', rebuild: (c) => `Raw · Findings by month: ${BR(c)}; ${PERIOD}; sum Reported.` },
   { id: 'fixed', group: 'Findings', label: 'Fixed in code, and its share', raw: ['findingsByMonth'], source: SRC.results,
     figures: (c) => [['Fixed in code', '', c.d.fixed, 'issues', 'period'], ['Fixed in code, share', '', c.d.fixedShare, '% of reported', 'period']],
-    definition: 'Issues gone from the next scan of their branch with nothing like them newly reported in their place: the code was fixed. An issue whose engine did not run in that scan is not counted as fixed.',
+    definition: 'Issues gone from their branch\'s latest scans with nothing like them newly reported in their place: the code was fixed. Each issue once, in the month it went, while it stays gone: one that came back leaves this count (see Reoccurred). An issue whose engine did not run in a scan is never counted as fixed. All: gone from every branch that reported it.',
     formula: 'Fixed in code = sum of Fixed in code. Share = Fixed in code ÷ Reported × 100, to one decimal.', rebuild: (c) => `Raw · Findings by month: ${BR(c)}; ${PERIOD}; sum Fixed in code, and divide by the sum of Reported.` },
   { id: 'changedAway', group: 'Findings', label: 'Changed away, and its share', raw: ['findingsByMonth'], source: SRC.results,
     figures: (c) => [['Changed away', '', c.d.changedAway, 'issues', 'period'], ['Changed away, share', '', c.d.changedAwayShare, '% of issues closed', 'period']],
     definition: 'Issues gone from the next scan, but in that same scan a new issue of the same kind appeared in the same place (the same rule in the same file, or the same vulnerability in the same package): most likely moved or changed code, not a fix.',
     formula: 'Share = Changed away ÷ (Fixed in code + Changed away) × 100, to one decimal.', rebuild: (c) => `Raw · Findings by month: ${BR(c)}; ${PERIOD}; sum Changed away; divide by the sums of Fixed in code and Changed away.` },
   { id: 'reoccurred', group: 'Findings', label: 'Reoccurred, and its share', raw: ['findingsByMonth'], source: SRC.results,
-    figures: (c) => [['Reoccurred', '', c.d.reoccurred, 'issues', 'period'], ['Reoccurred, share', '', c.d.reoccurredShare, '% of fixed in code', 'period']],
-    definition: 'Issues that came back in a later scan after they had been fixed in code.',
-    formula: 'Share = Reoccurred ÷ Fixed in code × 100, to one decimal.', rebuild: (c) => `Raw · Findings by month: ${BR(c)}; ${PERIOD}; sum Reoccurred, and divide by the sum of Fixed in code.` },
+    figures: (c) => [['Reoccurred', '', c.d.reoccurred, 'issues', 'period'], ['Reoccurred, share', '', c.d.reoccurredShare, '% of reported', 'period'], ['Came back (every time)', '', c.d.returns, 'times', 'period']],
+    definition: 'Issues that came back in a later scan after they had been fixed in code, each once (in the month it first came back). "Came back (every time)" counts every return: many mean some scans do not report the same results each time.',
+    formula: 'Share = Reoccurred ÷ Reported × 100, to one decimal. Came back = every return, summed.', rebuild: (c) => `Raw · Findings by month: ${BR(c)}; ${PERIOD}; sum Reoccurred, and divide by the sum of Reported. Raw · Projects: sum "Came back (times)".` },
   { id: 'open', group: 'Findings', label: 'Open now, by severity', raw: ['openIssues'], source: SRC.results,
     figures: (c) => [['Open now', '', c.d.open, 'issues', 'now'], ...SEVERITIES.map((s) => ['Open now', s, c.d.openBy?.[s] ?? 0, 'issues', 'now'])],
     definition: 'Issues in the latest scan read of each project\'s primary branch, projects removed from Checkmarx One left out. While the history is still being read, the latest scan read so far.',
     formula: 'Count of open issues; by severity, the count of each.', rebuild: () => 'Raw · Open issues: count the rows; by severity, count the rows of each Severity.' },
   { id: 'avgFixDays', group: 'Findings', label: 'Average days to fix', raw: ['projects'], source: SRC.results,
     figures: (c) => [['Average days to fix', '', c.d.avgFixDays, 'days', 'period']],
-    definition: 'The average number of days from the scan that first found an issue to the first scan it was gone from, over the issues fixed in code.',
+    definition: 'The average number of days from the scan that first found an issue to the scan it has been gone from since, over the issues fixed in code. One that came back keeps the day it was first found.',
     formula: 'Sum of the days each fixed issue took ÷ the number of fixed issues timed, to one decimal.', rebuild: () => 'Raw · Projects: sum "Days to fix, summed" and divide by the sum of "Issues fixed, timed".' },
   { id: 'findingsByMonth', group: 'Findings', label: 'Month by month', raw: ['findingsByMonth'], source: SRC.results,
     figures: (c) => c.view.months.flatMap((m) => [['Reported', m.month, m.reported, 'issues', 'month'], ['Fixed in code', m.month, m.fixed, 'issues', 'month'], ['Changed away', m.month, m.changedAway, 'issues', 'month'], ['Reoccurred', m.month, m.reoccurred, 'issues', 'month']]),

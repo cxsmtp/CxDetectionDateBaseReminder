@@ -101,14 +101,23 @@ What is read, and how often once the history is read:
 
 Each result is followed from one scan of its branch to the next scan of that branch that ran its engine. A result whose engine did not run in a scan is carried over, never counted as fixed.
 
+**Each issue counts once, in its latest state** (from MZ-01.01.34). An issue is one result of one engine, known by Checkmarx One's similarity ID. So the counts always add up: **Reported = Open now + Fixed in code + Changed away**, on the primary branches and per project.
+
 | Count | Meaning |
 | --- | --- |
-| **Reported** | A result seen for the first time. One issue counts once in a project, however many scans and branches report it. |
-| **Fixed in code** | No longer reported, with nothing like it newly reported in its place. It is proven by the next scan. |
-| **Changed away** | No longer reported, but something like it was newly reported in the same scan. "Like it" means the same rule in the same file (SAST, KICS and the rest), or the same vulnerability in the same package whatever its version (SCA, containers). The code moved or changed, so Checkmarx One could not match the two. It is the same issue under a new identity, not a fix. |
-| **Reoccurred** | Reported again on a branch after it was fixed in code there. |
+| **Reported** | An issue seen for the first time, counted once however many scans and branches report it. An issue that changed away is reported again under its new identity. |
+| **Fixed in code** | Gone, with nothing like it newly reported in its place, and still gone. It counts in the month it went. If it comes back, it leaves "fixed" again (and that month's count drops). |
+| **Changed away** | Gone, but something like it was newly reported in the same scan. "Like it" means the same rule in the same file (SAST, KICS and the rest), or the same vulnerability in the same package whatever its version (SCA, containers). The code moved or changed, so Checkmarx One could not match the two. It is the same issue under a new identity, not a fix. |
+| **Reoccurred** | Came back on a branch after it was fixed in code there: each issue once, in the month it first came back, however many times it came back. Its share is of the issues reported. |
+| **Came back** | Every time an issue came back, counted (per project, in the Projects tab and the workbook). Many returns for few issues mean that project's scans do not report the same results each time: part of the code, or an engine, missing from some of them. Value Map then names the projects under the bar. |
 | **Open now** | What the last scan of each primary branch reports, by severity. |
-| **Days to fix** | On average, from when an issue was first seen to the scan that no longer reported it. |
+| **Days to fix** | On average, from when an issue was first found to the scan it has been gone from since, over the issues fixed in code. One that came back keeps the day it was first found. |
+
+**With all branches,** an issue is fixed in code only once no branch reports it any more.
+
+**Why it changed.** Until MZ-01.01.33 every time an issue went from a scan it was "fixed", and every time it came back it "reoccurred". In a project whose scans drop and bring back the same issues, one tenant saw 2,737 issues reported but 170,158 "fixed" and 169,067 "reoccurred". Fixed in code could reach more than 100% of reported.
+
+**Counted again once.** A history read under the old counting is read again from Checkmarx One when MZ-01.01.34 first starts. The projects, scans, users, lines of code and contributors are kept, and the snapshots too. The bar says "Counting again" until it is done, within the cap on requests. Snapshots taken before are marked as counted the old way: no change is shown against them.
 
 **Since** narrows the period: the first scan, 12 months, 90 days or 30 days.
 

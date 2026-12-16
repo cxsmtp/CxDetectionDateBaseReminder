@@ -1290,12 +1290,14 @@ Early features, in their own **Labs** section at the bottom of the menu (it was 
 
 What the tenant's Checkmarx One has been used for since its first scan, and the value it brought (from MZ-01.01.24). It needs **Labs** and **Labs: Value Map** on the role. One compact dashboard is on top, the detail is in tabs below, and the value report is downloaded as slides. Everything is read from the tenant's own Checkmarx One and the git hosts under Settings, in the background, once someone first opens it. The whole story is in [Value Map](value-map.md).
 
-- **The findings lifecycle**, each issue once per project:
+- **The findings lifecycle**, each issue once, in its latest state, so **reported = open now + fixed in code + changed away**:
   - **reported**;
-  - **fixed in code**: gone from the next scan with nothing like it in its place;
+  - **fixed in code**: gone with nothing like it in its place, and still gone (one that comes back leaves "fixed");
   - **changed away**: gone, but the same rule in the same file, or the same vulnerability in the same package, was newly reported, so the code changed rather than being fixed;
-  - **reoccurred**: back after a fix;
+  - **reoccurred**: came back after a fix, each issue once;
+  - **came back**: every return counted, per project. Many mean that project's scans do not report the same results each time, and the bar names it;
   - **open now**, and **days to fix**.
+- **Counted again once.** A history read before MZ-01.01.34 counted every disappearance as a fix and every return as a reoccurrence. It is read again from Checkmarx One the first time MZ-01.01.34 starts; the bar says "Counting again" until it is done.
 - **Since and Branches.** **Since** sets the period: the first scan, 12 months, 90 days or 30 days. **Branches** counts primary branches only, or all branches.
 - **Usage**:
   - scans and failed scans;
@@ -1529,7 +1531,8 @@ How fast and how safe the version you run is. Each release is measured with 3000
 
 | Version | Requests/s, failed (3000 users, 2 vCPU) | Report opens p95 | Triage polls p95 | Tests | Dependencies (`npm audit`) | Checkmarx One scan of this code |
 | --- | --- | --- | --- | --- | --- | --- |
-| **MZ-01.01.33** | 485/s and 513/s, 0 failed (main 492/s and 489/s, 0; two pairs, the same server code) | 4.5 s and 5.2 s (main 3.7 s and 3.9 s) | 399 ms and 337 ms (main 247 ms and 206 ms) | 1,317 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
+| **MZ-01.01.34** | 488/s and 477/s, 0 failed (main 501/s and 487/s, 0; two pairs on a new, noisier host) | 7.2 s and 6.8 s (main 3.9 s and 6.6 s) | 855 ms and 503 ms (main 335 ms and 882 ms) | 1,325 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
+| MZ-01.01.33 | 485/s and 513/s, 0 failed (main 492/s and 489/s, 0; two pairs, the same server code) | 4.5 s and 5.2 s (main 3.7 s and 3.9 s) | 399 ms and 337 ms (main 247 ms and 206 ms) | 1,317 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.32 | 510/s and 516/s, 0 failed (main 507/s and 514/s, 0; two pairs, the same server code) | 4.0 s and 3.8 s (main 3.1 s and 4.9 s) | 245 ms and 129 ms (main 223 ms and 254 ms) | 1,317 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.31 | 514/s and 499/s, 0 failed (main 505/s, 522/s and 504/s, 0) | 4.4 s and 5.0 s (main 3.5, 5.3 and 5.7 s) | 253 ms and 211 ms (main 186, 180 and 414 ms) | 1,317 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.30 | 506/s and 500/s, 0 failed (main 510/s and 504/s, 0; two pairs, the same server code) | 3.6 s and 4.7 s (main 2.4 s and 3.9 s) | 227 ms and 164 ms (main 209 ms and 228 ms) | 1,305 pass, and 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |

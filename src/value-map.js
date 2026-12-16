@@ -134,7 +134,7 @@ export function compareScans(prev, cur, { engines = null, everFixed = new Set(),
     }
   }
   const reported = added.filter((key) => !everFixed.has(key) && !replacements.has(key));
-  return { reported, fixed, changedAway, reoccurred, next, gone: new Map(gone) };
+  return { reported, fixed, changedAway, reoccurred, replaced: [...replacements], next, gone: new Map(gone) };
 }
 
 // ---------------------------------------------------------------------------
@@ -323,12 +323,21 @@ const LOG_BYTES = 5 * 1024 * 1024;
 /** Snapshots kept: about six weeks at one an hour (each is a few hundred bytes). */
 const SNAPSHOTS_KEPT = 1000;
 const SNAPSHOT_EVERY_MS = 3_600_000;
+/**
+ * How issues are counted. 2 (from MZ-01.01.34): each issue once, in its latest state. An issue is reported once, the
+ * first time it is seen; fixed in code while it is gone (it leaves "fixed" if it comes back); reoccurred once, the
+ * first time it comes back after a fix. So reported = open + fixed in code, on a branch and in a project. Every time an
+ * issue comes back is still counted, apart ("returns"): many returns mean the scans do not report the same results.
+ * A history read under 1 (every disappearance a fix, every return a reoccurrence) is read again from Checkmarx One.
+ */
+export const COUNTING = 2;
+const newBranchState = () => ({ prev: {}, fixed: {}, away: {}, back: {}, walkedIds: [] });
 /** The dashboard's figures a snapshot keeps (src/value-map.js valueMapView's `dashboard`). */
 export const SNAPSHOT_FIGURES = ['reported', 'fixed', 'changedAway', 'reoccurred', 'open', 'avgFixDays', 'scans', 'failedScans', 'projects', 'activeProjects', 'dormantProjects', 'branches', 'integrations', 'people', 'bots'];
 /** One dashboard's figures, for a snapshot. */
 export const snapshotOf = (dashboard) => Object.fromEntries(SNAPSHOT_FIGURES.map((k) => [k, dashboard?.[k] ?? null]));
 
-const emptyCounts = () => ({ reported: 0, fixed: 0, changedAway: 0, reoccurred: 0, fixDays: 0, fixCount: 0 });
+const emptyCounts = () => ({ reported: 0, fixed: 0, changedAway: 0, reoccurred: 0, fixDays: 0, fixCount: 0, returns: 0 });
 const addCounts = (into, kind, n = 1) => {
   into[kind] = (into[kind] ?? 0) + n;
 };
@@ -367,7 +376,38 @@ export class ValueMapStore {
       contributors: raw.contributors && typeof raw.contributors === 'object' ? raw.contributors : null,
       // What the licence allows (an Admin's figures): contributing developers, lines of code per developer.
       licence: raw.licence && typeof raw.licence === 'object' ? raw.licence : { licensed: 0, locPerDeveloper: 15_000_000, by: '', at: null },
+      counting: raw.counting ?? null,
+      recountedAt: raw.recountedAt ?? null,
     };
+    if (this.#index.counting !== COUNTING) this.#recount();
+  }
+
+  /**
+   * Counted the old way (or never counted): every scan's results are read again from Checkmarx One and counted each
+   * issue once. The lists of projects and scans, the users, lines of code and contributors are kept; each project's
+   * own file drops its old counts when it is next opened.
+   */
+  #recount(now = new Date()) {
+    const idx = this.#index;
+    const read = Object.values(idx.projects).some((m) => Object.values(m.branches ?? {}).some((b) => b.walked > 0));
+    for (const meta of Object.values(idx.projects)) {
+      meta.months = {};
+      meta.totals = emptyCounts();
+      for (const b of Object.values(meta.branches ?? {})) Object.assign(b, { walked: 0, walkedTo: null, open: 0, openBy: {}, totals: emptyCounts(), months: {} });
+    }
+    idx.setAside = { count: 0, last: [] };
+    idx.samples = [];
+    idx.counting = COUNTING;
+    if (read) {
+      idx.recountedAt = now.toISOString();
+      this.log('counting again', { counting: COUNTING, why: 'each issue counted once: the history is read again from Checkmarx One' });
+    }
+    this.#dirtyIndex = true;
+  }
+
+  /** When the history began to be read again to count each issue once (null: it never had to be). */
+  get recountedAt() {
+    return this.#index.recountedAt;
   }
 
   /** Lines of code read for projects' last primary-branch scans. */
@@ -467,12 +507,16 @@ export class ValueMapStore {
     let p = this.#projects.get(id);
     if (!p) {
       const raw = this.#dir ? readState(this.#file(id), { fallback: {} }) : {};
+      // Counted the old way: its scans are kept, its counts are dropped (the history is read again).
+      const current = raw.counting === COUNTING;
       p = {
         scans: Array.isArray(raw.scans) ? raw.scans : [],
-        branches: raw.branches && typeof raw.branches === 'object' ? raw.branches : {},
-        seen: new Set(raw.seen ?? []),
-        fixed: new Set(raw.fixed ?? []),
+        branches: current && raw.branches && typeof raw.branches === 'object' ? raw.branches : {},
+        // Each issue of the project, once: [state, month, days] (o open, f fixed in code, a changed away).
+        issues: current && raw.issues && typeof raw.issues === 'object' ? raw.issues : {},
+        back: current && raw.back && typeof raw.back === 'object' ? raw.back : {},
       };
+      if (!current && raw.scans) this.#dirtyProjects.add(id);
       this.#projects.set(id, p);
     }
     return p;
@@ -567,52 +611,107 @@ export class ValueMapStore {
     return found.sort((a, b) => a.rank - b.rank || String(a.scan.at).localeCompare(String(b.scan.at))).slice(0, n);
   }
 
-  /** One scan's results, compared with the branch's last scan walked: the counters move on. */
+  /**
+   * One scan's results, compared with the branch's last scan walked: each issue once, in its latest state (COUNTING).
+   * On the branch: reported the first time it is seen; fixed in code while it is gone, in the month it went; changed
+   * away while another took its place; reoccurred once, the first time it came back after a fix. Coming back takes it
+   * out of "fixed" again (and its days to fix). In the project, each issue once whatever branch reports it: open while
+   * any branch reports it, else fixed in code (or changed away) as the branch that last closed it says.
+   */
   walk(projectId, branch, scan, rows) {
     const meta = this.#index.projects[projectId];
     const p = this.project(projectId);
     const b = meta.branches[branch];
-    const state = (p.branches[branch] ??= { prev: {}, everFixed: [], walkedIds: [] });
+    const state = (p.branches[branch] ??= newBranchState());
+    for (const k of ['fixed', 'away', 'back']) state[k] ??= {};
     const prev = new Map(Object.entries(state.prev));
     const cur = resultsOfScan(rows);
-    const everFixed = new Set(state.everFixed);
+    const closed = new Set([...Object.keys(state.fixed), ...Object.keys(state.away)]);
     const first = !b.walkedTo;
-    const diff = first ? { reported: [...cur.keys()], fixed: [], changedAway: [], reoccurred: [], next: new Map([...cur].map(([k, r]) => [k, { ...r, d: scan.at }])) } : compareScans(prev, cur, { engines: scan.en, everFixed, at: scan.at });
+    const diff = first ? { reported: [...cur.keys()], fixed: [], changedAway: [], reoccurred: [], replaced: [], next: new Map([...cur].map(([k, r]) => [k, { ...r, d: scan.at }])) } : compareScans(prev, cur, { engines: scan.en, everFixed: closed, at: scan.at });
     const month = monthOf(scan.at);
     const primary = branch === this.primaryOf(projectId);
-    const count = (kind, n) => {
+    const bump = (into, m, kind, n) => {
       if (!n) return;
-      addCounts(b.totals, kind, n);
-      addCounts((b.months[month] ??= emptyCounts()), kind, n);
+      addCounts(into.totals, kind, n);
+      addCounts((into.months[m] ??= emptyCounts()), kind, n);
     };
-    // The branch's own counts, then the project's, each issue once whatever branch reports it.
-    count('reported', diff.reported.length);
-    count('fixed', diff.fixed.length);
-    count('changedAway', diff.changedAway.length);
-    count('reoccurred', diff.reoccurred.length);
-    const projectCount = (kind, n) => {
-      if (!n) return;
-      addCounts(meta.totals, kind, n);
-      addCounts((meta.months[month] ??= emptyCounts()), kind, n);
-    };
-    projectCount('reported', diff.reported.filter((k) => !p.seen.has(k)).length);
-    for (const k of diff.reported) p.seen.add(k);
-    projectCount('fixed', diff.fixed.filter((k) => !p.fixed.has(k)).length);
-    const days = diff.fixed.filter((k) => !p.fixed.has(k)).map((k) => (Date.parse(scan.at) - Date.parse(prev.get(k)?.d ?? scan.at)) / DAY).filter((d) => d >= 0);
-    meta.totals.fixDays = (meta.totals.fixDays ?? 0) + days.reduce((a, d) => a + d, 0);
-    meta.totals.fixCount = (meta.totals.fixCount ?? 0) + days.length;
-    if (primary) {
-      b.totals.fixDays = (b.totals.fixDays ?? 0) + days.reduce((a, d) => a + d, 0);
-      b.totals.fixCount = (b.totals.fixCount ?? 0) + days.length;
+    // The branch. Each identity Checkmarx One gives an issue (its similarity ID) is reported once: one that took the
+    // place of another (changed away) is reported under its new identity, so reported = open + fixed + changed away.
+    bump(b, month, 'reported', diff.reported.length + (diff.replaced?.length ?? 0));
+    const fromFix = []; // came back after a fix in this scan (not after being changed away)
+    for (const k of diff.reoccurred) {
+      if (state.fixed[k]) {
+        fromFix.push(k);
+        const [m, d, found] = state.fixed[k];
+        // Back: its age runs from when it was first found, not from its return.
+        if (found && diff.next.has(k)) diff.next.get(k).d = found;
+        bump(b, m, 'fixed', -1);
+        b.totals.fixDays -= d;
+        b.totals.fixCount -= 1;
+        delete state.fixed[k];
+        b.totals.returns += 1;
+        if (!state.back[k]) {
+          state.back[k] = 1;
+          bump(b, month, 'reoccurred', 1);
+        }
+      } else if (state.away[k]) {
+        bump(b, state.away[k], 'changedAway', -1);
+        delete state.away[k];
+      }
     }
-    for (const k of diff.fixed) p.fixed.add(k);
-    projectCount('changedAway', diff.changedAway.length && primary ? diff.changedAway.length : 0);
-    projectCount('reoccurred', diff.reoccurred.length && primary ? diff.reoccurred.length : 0);
-    for (const k of diff.fixed) everFixed.add(k);
-    for (const k of diff.reoccurred) everFixed.delete(k);
+    for (const k of diff.fixed) {
+      const d = Math.max(0, Math.round(((Date.parse(scan.at) - Date.parse(prev.get(k)?.d ?? scan.at)) / DAY) * 10) / 10) || 0;
+      state.fixed[k] = [month, d, prev.get(k)?.d ?? scan.at]; // the month, its days to fix, when it was first found
+      bump(b, month, 'fixed', 1);
+      b.totals.fixDays += d;
+      b.totals.fixCount += 1;
+    }
+    for (const k of diff.changedAway) {
+      state.away[k] = month;
+      bump(b, month, 'changedAway', 1);
+    }
     state.prev = Object.fromEntries(diff.next);
-    state.everFixed = [...everFixed];
-    state.walkedIds = [...state.walkedIds, scan.id].slice(-20);
+    // The project: each issue touched now, its state again from every branch.
+    const twins = new Set(diff.replaced ?? []);
+    const branchStates = Object.values(p.branches);
+    const projectState = (k) => {
+      if (branchStates.some((s) => s.prev && Object.hasOwn(s.prev, k))) return ['o', month, 0];
+      let best = null;
+      for (const s of branchStates) {
+        const f = s.fixed?.[k];
+        if (f && (!best || best[0] !== 'f' || f[0] > best[1])) best = ['f', f[0], f[1]];
+        const a = s.away?.[k];
+        if (a && !best) best = ['a', a, 0];
+      }
+      return best;
+    };
+    const touched = new Set([...diff.reported, ...diff.fixed, ...diff.changedAway, ...diff.reoccurred, ...twins]);
+    for (const k of touched) {
+      const was = p.issues[k] ?? null;
+      const now = projectState(k);
+      if (!was) bump(meta, month, 'reported', 1);
+      if (was?.[0] === 'f') {
+        bump(meta, was[1], 'fixed', -1);
+        meta.totals.fixDays -= was[2];
+        meta.totals.fixCount -= 1;
+      } else if (was?.[0] === 'a') bump(meta, was[1], 'changedAway', -1);
+      if (now?.[0] === 'f') {
+        bump(meta, now[1], 'fixed', 1);
+        meta.totals.fixDays += now[2];
+        meta.totals.fixCount += 1;
+      } else if (now?.[0] === 'a') bump(meta, now[1], 'changedAway', 1);
+      if (now) p.issues[k] = now;
+      else delete p.issues[k];
+    }
+    for (const k of fromFix) {
+      if (primary) meta.totals.returns += 1;
+      if (!p.back[k]) {
+        p.back[k] = 1;
+        bump(meta, month, 'reoccurred', 1);
+      }
+    }
+    state.walkedIds = [...(state.walkedIds ?? []), scan.id].slice(-20);
     b.walked += 1;
     b.walkedTo = scan.at;
     b.open = diff.next.size;
@@ -628,7 +727,7 @@ export class ValueMapStore {
   skip(projectId, branch, scan) {
     const b = this.#index.projects[projectId]?.branches?.[branch];
     if (!b) return;
-    const state = (this.project(projectId).branches[branch] ??= { prev: {}, everFixed: [], walkedIds: [] });
+    const state = (this.project(projectId).branches[branch] ??= newBranchState());
     state.walkedIds = [...state.walkedIds, scan.id].slice(-20);
     b.walked += 1;
     this.#dirtyIndex = true;
@@ -677,11 +776,11 @@ export class ValueMapStore {
     const p = this.progress();
     if (!p.scans || p.walked < p.scans) return null;
     const list = (this.#index.snapshots ??= []);
-    const last = list.at(-1);
+    const last = list.filter((x) => x.counting === COUNTING).at(-1); // one counted the old way is no measure of change
     const projects = Object.values(this.#index.projects).filter((m) => !m.removed).length;
     const changed = !last || last.walked !== p.walked || last.scans !== p.scans || last.projects !== projects;
     if (last && (!changed || now - Date.parse(last.at) < SNAPSHOT_EVERY_MS)) return null;
-    const snap = { at: new Date(now).toISOString(), walked: p.walked, scans: p.scans, projects, ...take() };
+    const snap = { at: new Date(now).toISOString(), counting: COUNTING, walked: p.walked, scans: p.scans, projects, ...take() };
     list.push(snap);
     this.log('snapshot kept', { walked: snap.walked, scans: snap.scans, projects: snap.projects, reported: snap.primary?.reported ?? null, fixed: snap.primary?.fixed ?? null, open: snap.primary?.open ?? null });
     if (list.length > SNAPSHOTS_KEPT) list.splice(0, list.length - SNAPSHOTS_KEPT);
@@ -786,7 +885,7 @@ export class ValueMapStore {
       if (this.#dirtyProjects.size) fs.mkdirSync(path.join(this.#dir, 'projects'), { recursive: true, mode: 0o700 });
       for (const id of this.#dirtyProjects) {
         const p = this.#projects.get(id);
-        if (p) writeState(this.#file(id), { scans: p.scans, branches: p.branches, seen: [...p.seen], fixed: [...p.fixed] });
+        if (p) writeState(this.#file(id), { counting: COUNTING, scans: p.scans, branches: p.branches, issues: p.issues, back: p.back });
       }
       this.#dirtyProjects.clear();
       if (this.#dirtyIndex) {
@@ -846,6 +945,8 @@ export function valueMapView(store, { since = null, branches = 'primary', people
     const fixFrom = branches === 'all' ? meta.totals : meta.branches[primary]?.totals;
     own.fixDays = fixFrom?.fixDays ?? 0;
     own.fixCount = fixFrom?.fixCount ?? 0;
+    // How many times issues came back (every time, not once each): many mean the scans do not report the same results.
+    own.returns = fixFrom?.returns ?? 0;
     for (const k of Object.keys(emptyCounts())) totals[k] += own[k];
     const pb = meta.branches[primary];
     if (!meta.removed && pb) {
@@ -909,6 +1010,8 @@ export function valueMapView(store, { since = null, branches = 'primary', people
     projectsReadAt: idx.projectsReadAt,
     lastWalkAt: idx.lastWalkAt,
     error: idx.error,
+    counting: COUNTING,
+    recountedAt: idx.recountedAt ?? null,
     since,
     branches,
     progress: { ...progress, done: progress.scans > 0 && progress.walked >= progress.scans, primaryDone: progress.primaryScans > 0 && progress.primaryWalked >= progress.primaryScans },
@@ -919,7 +1022,10 @@ export function valueMapView(store, { since = null, branches = 'primary', people
       changedAway: totals.changedAway,
       changedAwayShare: pct(totals.changedAway, totals.fixed + totals.changedAway),
       reoccurred: totals.reoccurred,
-      reoccurredShare: pct(totals.reoccurred, totals.fixed),
+      // Each issue once: a share of the issues reported (fixed in code no longer counts those that came back).
+      reoccurredShare: pct(totals.reoccurred, reported),
+      returns: totals.returns,
+      returnsTop: projects.filter((p) => p.returns > 0).sort((a, b) => b.returns - a.returns).slice(0, 3).map((p) => ({ name: p.name, returns: p.returns, reported: p.reported })),
       open,
       openBy: Object.fromEntries(Object.entries(openBy).map(([v, n]) => [SEVERITY_OF[v] ?? 'INFO', n])),
       avgFixDays: totals.fixCount ? Math.round((totals.fixDays / totals.fixCount) * 10) / 10 : null,

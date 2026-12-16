@@ -84,6 +84,9 @@ const LAST_FOUND_NOTHING = new Set(String(process.env.LAST_FOUND_NOTHING ?? '').
 const FAILED_SCANS = process.env.FAILED_SCANS === '1';
 // Scans whose results Checkmarx One fails on, every time (500): BROKEN_RESULTS=hist-p0-1,hist-p2-3 (Value Map's resilience).
 const BROKEN_RESULTS = new Set(String(process.env.BROKEN_RESULTS ?? '').split(',').map((x) => x.trim()).filter(Boolean));
+// Projects whose scans do not report the same results each time (Value Map's counting): FLAP=p0,p3. Every other history
+// scan of theirs lists only half its results, as a scan missing part of the code would.
+const FLAP = new Set(String(process.env.FLAP ?? '').split(',').map((x) => x.trim()).filter(Boolean));
 const failedProject = (i) => FAILED_SCANS && i % 7 === 3;
 const failedScanOf = (i) => ({ id: `fail-p${i}`, projectId: `p${i}`, status: 'Failed', branch: BRANCHES ? primaryScanBranch(i) : 'main', engines: ['sast', 'sca'], statusDetails: [{ name: 'sast', status: 'Failed', details: 'out of memory' }, { name: 'sca', status: 'Completed', details: '' }], createdAt: day(0.1), updatedAt: day(0.09) });
 // SCAN_AGES=1: latest scans from hours to two months ago (Labs → Status board's scan health), not all a day old.
@@ -633,7 +636,13 @@ http.createServer((req, res) => {
         const v = changing ? `-${++reads}` : '';
         // One result per similarity group (findings that share it are one result).
         const groups = [...new Set(risksFor(pid).map((r) => r.groupId))];
-        const own = pid ? groups.map((g) => ({ type: 'sast', similarityId: g, alternateId: `alt-${g.replace(/^sim-/, '')}${v}`, id: `alt-${g.replace(/^sim-/, '')}${v}` })) : [];
+        let own = pid ? groups.map((g) => ({ type: 'sast', similarityId: g, alternateId: `alt-${g.replace(/^sim-/, '')}${v}`, id: `alt-${g.replace(/^sim-/, '')}${v}` })) : [];
+        // FLAP: the project's own issues in every scan (the same identities), every other scan only half of them.
+        const flap = pid.match(/^hist-(p\d+)-(\d+)$/);
+        if (flap && FLAP.has(flap[1])) {
+          const same = [...new Set(risksFor(flap[1]).map((r) => r.groupId))].map((g) => ({ type: 'sast', similarityId: g, severity: 'HIGH', data: { queryName: `Q-${g}`, nodes: [{ fileName: `src/${g}.js` }] }, alternateId: `alt-${g.replace(/^sim-/, '')}`, id: `alt-${g.replace(/^sim-/, '')}` }));
+          own = Number(flap[2]) % 2 ? same.slice(0, Math.ceil(same.length / 2)) : same;
+        }
         // RESULT_ROWS=n: the scan lists n results in all (other engines' too), paged as Checkmarx One does
         // (offset is the page number); without it, every row comes on the first page.
         if (!RESULT_ROWS) return send(200, { results: page === 0 ? own : [], totalCount: own.length });

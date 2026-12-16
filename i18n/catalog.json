@@ -41198,14 +41198,6 @@
    "valuemap › projects › span › Value Map Beta ?"
   ]
  },
- "Every security issue Checkmarx One reported in the period, counted once per project however many scans report it again. With \"primary\" branches chosen, the primary branch's issues; with \"all\", each issue once whatever branch reports it. An issue is one result of one engine (SAST, SCA, IaC, …), followed from scan to scan by Checkmarx One's similarity ID.": {
-  "kind": "text",
-  "seen": [
-   "valuemap › span › Value Map Beta ?",
-   "valuemap › lifecycle › span › Value Map Beta ?",
-   "valuemap › projects › span › Value Map Beta ?"
-  ]
- },
  "FAE Flush: mark Not exploitable <span class=\"badge warn\">Admin role only</span>": {
   "kind": "html",
   "seen": [
@@ -41458,22 +41450,6 @@
    "Dashboard › button"
   ]
  },
- "Issues gone from the next scan of their branch with nothing like them newly reported in their place: the code was fixed. An issue whose engine did not run in that scan is not counted as fixed. The share is of the findings reported.": {
-  "kind": "text",
-  "seen": [
-   "valuemap › span › Value Map Beta ?",
-   "valuemap › lifecycle › span › Value Map Beta ?",
-   "valuemap › projects › span › Value Map Beta ?"
-  ]
- },
- "Issues gone from the next scan, but in that same scan a new issue of the same kind appeared in the same place (the same rule in the same file, or the same vulnerability in the same package). Most likely the code moved or changed rather than being fixed, so Checkmarx One could not match the two. The share is of all issues that closed (fixed in code plus changed away).": {
-  "kind": "text",
-  "seen": [
-   "valuemap › span › Value Map Beta ?",
-   "valuemap › lifecycle › span › Value Map Beta ?",
-   "valuemap › projects › span › Value Map Beta ?"
-  ]
- },
  "Issues in the latest scan read of each project's primary branch, projects removed from Checkmarx One left out. The bar splits them by severity: critical, high, medium, low and info. While the history is still being read, it is the latest scan read so far.": {
   "kind": "text",
   "seen": [
@@ -41488,14 +41464,6 @@
    "valuemap › snapshots › span › Project 0",
    "valuemap › report › span › Project 0",
    "valuemap › download › span › Project 0"
-  ]
- },
- "Issues that came back in a later scan after they had been fixed in code. The share is of the issues fixed in code.": {
-  "kind": "text",
-  "seen": [
-   "valuemap › span › Value Map Beta ?",
-   "valuemap › lifecycle › span › Value Map Beta ?",
-   "valuemap › projects › span › Value Map Beta ?"
   ]
  },
  "It loses its Beta label; everyone who loads findings sees it (no Labs permission needed).": {
@@ -42876,14 +42844,6 @@
    "valuemap › download › span › Project 0"
   ]
  },
- "The average number of days from the scan that first found an issue to the first scan it was gone from, over the issues fixed in code.": {
-  "kind": "text",
-  "seen": [
-   "valuemap › span › Value Map Beta ?",
-   "valuemap › lifecycle › span › Value Map Beta ?",
-   "valuemap › projects › span › Value Map Beta ?"
-  ]
- },
  "The branch scanned. \"primary\" marks the project's primary branch.": {
   "kind": "text",
   "seen": [
@@ -43734,6 +43694,78 @@
   "kind": "text",
   "seen": [
    "valuemap › status"
+  ]
+ },
+ "Every security issue Checkmarx One reported in the period, each once however many scans report it again. An issue is one result of one engine (SAST, SCA, IaC, …), followed from scan to scan by Checkmarx One's similarity ID. With \"primary\" branches chosen, the primary branch's issues; with \"all\", each issue once whatever branch reports it. Reported = open + fixed in code + changed away.": {
+  "kind": "text",
+  "seen": [
+   "valuemap › counting"
+  ]
+ },
+ "Issues gone from their branch's latest scans with nothing like them newly reported in their place: the code was fixed. Each issue once, while it stays gone: one that came back is no longer counted here (see Reoccurred). An issue whose engine did not run in a scan is never counted as fixed. With \"all\", gone from every branch that reported it. The share is of the issues reported.": {
+  "kind": "text",
+  "seen": [
+   "valuemap › counting"
+  ]
+ },
+ "Issues gone from a scan, but in that same scan a new issue of the same kind appeared in the same place (the same rule in the same file, or the same vulnerability in the same package). Most likely the code moved or changed rather than being fixed, so Checkmarx One could not match the two; the new one counts as reported. The share is of all issues that closed (fixed in code plus changed away).": {
+  "kind": "text",
+  "seen": [
+   "valuemap › counting"
+  ]
+ },
+ "Issues that came back in a later scan after they had been fixed in code, each once however many times it came back. The share is of the issues reported. \"Back N times\" counts every return: many mean some scans do not report the same results each time (part of the code, or an engine, missing from them).": {
+  "kind": "text",
+  "seen": [
+   "valuemap › counting"
+  ]
+ },
+ "Times this project's issues came back after a fix, every return counted. Many mean its scans do not report the same results each time: each issue is still counted once.": {
+  "kind": "text",
+  "seen": [
+   "valuemap › counting"
+  ]
+ },
+ "The average number of days from the scan that first found an issue to the scan it has been gone from since, over the issues fixed in code. One that came back keeps the day it was first found.": {
+  "kind": "text",
+  "seen": [
+   "valuemap › counting"
+  ]
+ },
+ "{0}% of reported · back {1} times": {
+  "kind": "text",
+  "seen": [
+   "valuemap › counting"
+  ]
+ },
+ "Counting again, each issue once: the history is read again from Checkmarx One, and the figures grow as it goes.": {
+  "kind": "text",
+  "seen": [
+   "valuemap › counting"
+  ]
+ },
+ "Issues came back {0} times: some scans do not report the same results each time. Each issue is counted once. Most of all in:": {
+  "kind": "text",
+  "seen": [
+   "valuemap › counting"
+  ]
+ },
+ "Came back": {
+  "kind": "text",
+  "seen": [
+   "valuemap › counting"
+  ]
+ },
+ "old counting": {
+  "kind": "text",
+  "seen": [
+   "valuemap › counting"
+  ]
+ },
+ "Counted before each issue was counted once: not comparable with the newer snapshots": {
+  "kind": "text",
+  "seen": [
+   "valuemap › counting"
   ]
  }
 }

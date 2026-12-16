@@ -8,6 +8,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 
 | Version | Requests/s, failed | Report opens p95 | Triage polls p95 | Tests | Dependencies | Checkmarx One |
 | --- | --- | --- | --- | --- | --- | --- |
+| MZ-01.01.34 | 488 and 477/s, 0 (main 501 and 487, 0; two pairs on a new, noisier host) | 7.2 and 6.8 s (3.9 and 6.6 s) | 855 and 503 ms (335 and 882 ms) | 1,325 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.33 | 485 and 513/s, 0 (main 492 and 489, 0; two pairs, the same server code) | 4.5 and 5.2 s (3.7 and 3.9 s) | 399 and 337 ms (247 and 206 ms) | 1,317 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.32 | 510 and 516/s, 0 (main 507 and 514, 0; two pairs, the same server code) | 4.0 and 3.8 s (3.1 and 4.9 s) | 245 and 129 ms (223 and 254 ms) | 1,317 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.31 | 514 and 499/s, 0 (main 505, 522 and 504, 0; three main runs, four branch runs) | 4.4 and 5.0 s (3.5, 5.3 and 5.7 s) | 253 and 211 ms (186, 180 and 414 ms) | 1,317 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
@@ -119,6 +120,14 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.25 | 501/s, 0 | 6.2 s | 689 ms | 331 | 0 | Scan 0d6b0f2e: SAST 4 / 19 / 38 / 77 + 5 API; fixed in MZ-01.00.26 |
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
+
+## MZ-01.01.34 — 2026-12-15 19:02 UTC · [#156](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/156)
+
+- **Value Map counts each issue once.** Fixed in code is an issue gone and still gone; one that comes back leaves it. Reoccurred counts each issue that came back once, as a share of reported. So reported = open now + fixed in code + changed away, and fixed can no longer pass 100% of reported. A tenant had seen 2,737 issues of one project counted as 170,158 fixes, because its scans dropped and brought back the same issues about 60 times.
+- **Issues that keep coming back are named.** Every return is counted apart, in the Projects tab, the workbook and the slides. When returns dwarf the issues, the bar names the projects whose scans do not report the same results each time.
+- **The history is read again once.** A history counted the old way is read again from Checkmarx One after the update, within the cap on requests; the bar says "Counting again". Projects, scans, users and snapshots are kept, and older snapshots are marked "old counting".
+- **Days to fix** run from the day an issue was first found, even when it came back in between.
+- **Status.** 1,325 tests pass (one is skipped when run as root and passes in CI), with 20 that drive the page in Chromium; 20 rounds of random scans check that the counts always add up. `npm audit --omit=dev` finds nothing. Two benchmark pairs on a new, noisier host: 488 and 477 requests a second against main's 501 and 487, no failed request, the tails inside main's own spread. No new Checkmarx One scan: the connector used for scans needs signing in again.
 
 ## MZ-01.01.33 — 2026-12-11 19:24 UTC · [#155](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/155)
 

@@ -210,8 +210,8 @@ export function slidePoints(id, v) {
   switch (id) {
     case 'summary':
       return [
-        `${n0(d.reported)} issues reported; ${n0(d.fixed)} fixed in code (${pct(d.fixedShare)}), proven by the next scan.`,
-        `${n0(d.changedAway)} closed only because the code changed (${pct(d.changedAwayShare)} of closures), and ${n0(d.reoccurred)} came back after a fix.`,
+        `${n0(d.reported)} issues reported, each once; ${n0(d.fixed)} fixed in code and still gone (${pct(d.fixedShare)}).`,
+        `${n0(d.changedAway)} closed only because the code changed (${pct(d.changedAwayShare)} of closures), and ${n0(d.reoccurred)} came back after a fix (${pct(d.reoccurredShare)} of reported).`,
         `${n0(d.open)} open now on the primary branches${d.avgFixDays === null ? '' : `; ${n1(d.avgFixDays)} days on average to fix`}.`,
       ];
     case 'usage':
@@ -235,7 +235,8 @@ export function slidePoints(id, v) {
     case 'next': {
       const out = [];
       if (d.dormantProjects) out.push(`Scan again the ${n0(d.dormantProjects)} projects not scanned for 90 days, or retire them.`);
-      if (d.reoccurredShare !== null && d.reoccurredShare > 5) out.push(`${pct(d.reoccurredShare)} of fixes came back: add the fixed rules to code review and pipeline gates.`);
+      if (d.reoccurredShare !== null && d.reoccurredShare > 5) out.push(`${pct(d.reoccurredShare)} of issues came back after a fix: add the fixed rules to code review and pipeline gates.`);
+      if (d.returns >= Math.max(100, 2 * d.reoccurred) && d.returnsTop?.length) out.push(`Issues came back ${n0(d.returns)} times, most of all in ${d.returnsTop.map((p) => p.name).join(', ')}: check those projects' scans cover the same code and engines each time.`);
       if (d.changedAwayShare !== null && d.changedAwayShare > 10) out.push(`${pct(d.changedAwayShare)} of closures were code changes, not fixes: confirm them before counting them as fixed.`);
       if (d.openBy?.CRITICAL || d.openBy?.HIGH) out.push(`${n0((d.openBy.CRITICAL ?? 0) + (d.openBy.HIGH ?? 0))} critical and high findings are open: triage them with AI first.`);
       if (u?.state === 'high') out.push(`Usage is above the licence (${pct(u.pct)}): review the contributing developers and lines of code counted.`);
@@ -275,9 +276,9 @@ function drawSlide(ctx, id, v, meta) {
   if (id === 'summary') {
     grid(ctx, [
       { label: 'Findings reported', value: n0(d.reported), note: 'each issue once, however many scans and branches' },
-      { label: 'Fixed in code', value: n0(d.fixed), note: `${pct(d.fixedShare)} of reported, proven by the next scan`, key: true },
+      { label: 'Fixed in code', value: n0(d.fixed), note: `${pct(d.fixedShare)} of reported, and still gone`, key: true },
       { label: 'Changed away', value: n0(d.changedAway), note: 'gone only because the code changed', tone: 'warn' },
-      { label: 'Reoccurred', value: n0(d.reoccurred), note: `${pct(d.reoccurredShare)} of fixes came back`, tone: d.reoccurred ? 'bad' : '' },
+      { label: 'Reoccurred', value: n0(d.reoccurred), note: `${pct(d.reoccurredShare)} of reported came back after a fix`, tone: d.reoccurred ? 'bad' : '' },
       { label: 'Open now', value: n0(d.open), note: Object.entries(d.openBy ?? {}).map(([s, n]) => `${s.toLowerCase()} ${n0(n)}`).join(' · ') || 'on the primary branches' },
       { label: 'Days to fix', value: d.avgFixDays === null ? '—' : n1(d.avgFixDays), note: 'on average, from first seen to fixed' },
     ], { top: 280 });
