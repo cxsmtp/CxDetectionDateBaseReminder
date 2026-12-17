@@ -797,7 +797,7 @@ function verifySection(r) {
         })
         .join('')}</tbody></table></div>`
     : '';
-  return `<p class="rp-lead">Round ${round} · ${escapeHtml(sevList(r.filters?.severities))} · ${r.baselineCount} finding${r.baselineCount === 1 ? '' : 's'} in scope. Prove the fixes: once everything is dealt with, a rescan in Checkmarx One shows what is really fixed.</p>
+  return `<p class="rp-lead">Round ${fmt(round)} · ${escapeHtml(sevList(r.filters?.severities))} · ${fmt(r.baselineCount)} finding${r.baselineCount === 1 ? '' : 's'} in scope. Prove the fixes: once everything is dealt with, a rescan in Checkmarx One shows what is really fixed.</p>
     ${closure}${windowHtml}
     ${controls}
     ${scans}

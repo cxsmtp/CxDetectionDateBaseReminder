@@ -638,6 +638,8 @@ export function checkEnvFile(text, vars, { known = [], isKnown = () => false } =
   const all = [...new Set([...known, ...KNOWN_START_UP])];
   const lineOf = {};
   const seen = new Map();
+  // The typo check compares a name with every known one: at most 200 names, of 64 characters or fewer, per file.
+  let typoChecks = 0;
   const lines = String(text ?? '').replace(/^﻿/, '').split(/\r?\n/);
   let quoted = null;
   lines.forEach((raw, i) => {
@@ -661,7 +663,7 @@ export function checkEnvFile(text, vars, { known = [], isKnown = () => false } =
     if (seen.has(name)) add('warn', 'env.duplicate', name, n);
     seen.set(name, n);
     if (/[a-z]/.test(name) && all.includes(name.toUpperCase())) return add('error', 'env.lowercase', name, n, name.toUpperCase());
-    if (!all.includes(name) && !isKnown(name)) {
+    if (!all.includes(name) && !isKnown(name) && name.length <= 64 && typoChecks++ < 200) {
       const most = name.length >= 8 ? 2 : 1;
       const near = all.map((k) => [k, distance(name, k)]).filter(([, d]) => d > 0 && d <= most).sort((a, b) => a[1] - b[1])[0];
       if (near) add('error', 'env.typo', name, n, near[0]);

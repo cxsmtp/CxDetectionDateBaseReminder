@@ -499,7 +499,7 @@ export function registerSessionRoutes(app, d) {
     if (user) res.locals.activityUser = user;
     // (Listed only so many a minute, in the audit log and in the server log: nobody has signed in here.)
     if (refusalListed(`address ${clientIp(req)}`, Date.now(), 'signIn')) {
-      console.warn(`! [single sign-on] Not signed in (${code}): ${logSafe(why)}.`);
+      console.warn(`! [single sign-on] Not signed in (${code}); the reason, with the address the identity provider gave, is in the audit log.`);
       auditAccess(req, 'refused', `Single sign-on refused${user ? ` for ${user.email}` : ''}: ${why}.`, user);
     }
     res.redirect(`/#sso=${code}`);

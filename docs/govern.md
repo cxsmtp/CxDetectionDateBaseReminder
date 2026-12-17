@@ -142,6 +142,7 @@ Ticked rows offer **Set amount**, **Warn at %**, **Monitor**, **Enforce** (Enfor
 | `mode` | `monitor` (default) or `enforce` (needs Enforce budgets). |
 | `active`, `include_members`, `include_subgroups`, `count_existing`, `hold_until_released` | `true`/`false` (also `1`/`0`, `yes`/`no`, `y`/`n`, `on`/`off`). Members and subgroups count for groups only. |
 | `max_targets` | Whole number, 1 to 10,000. |
+| `takes_away` | A person's budget: `both` (default), `triage` or `remediation` ([AI access control](#checkmarx-ones-ai-access-control)). |
 | `exempt`, `exempt_reason` | Whether the entity is exempt, and why. |
 | `notes` | Free text, kept exactly as written. |
 | `delete` | `true` deletes that budget. |
@@ -171,7 +172,7 @@ An open request expires after 14 days (Settings). Every request, decision, comme
 
 | Budget over | What Govern does in Checkmarx One | Put back |
 | --- | --- | --- |
-| **A user** | Removes the AI roles from the user on `ast-app`: by default `view-risk-management`, `view-risk-management-dashboard`, `view-risk-management-tab` (Settings; `view-scans` only if an Admin adds it, since it also stops the person seeing scans). It reads the user's effective roles, removes those mapped directly, and leaves an AI-only group (Settings) when that is where a role comes from. | The roles removed are added back, and the person rejoins any group they left. |
+| **A user** | Removes AI roles from the user on `ast-app`. **Where Checkmarx One has its AI access control** (version 3.73 on): the roles that let the person *start* AI Triage (`triage-with-ai`, `create-ai-triage`) and AI Remediation (`remediate-with-ai`, `create-ai-remediation`), or only one of the two as the budget's **Takes away** says; the person still sees findings and Risk Orchestration. **On a tenant without it**: the AI views, by default `view-risk-management`, `view-risk-management-dashboard`, `view-risk-management-tab` (`view-scans` only if an Admin adds it, since it also stops the person seeing scans). Settings chooses which ([AI access control](#checkmarx-ones-ai-access-control)). It reads the user's effective roles, removes those mapped directly, and leaves an AI-only group (Settings) when that is where a role comes from. `ast-admin` is never removed. | The roles removed are added back, and the person rejoins any group they left. |
 | **A project** | Turns its **Auto Triage** off, writing back the whole AI agents configuration it just read with only that switch changed; only if it was on. Turns its **PR remediation** off (no severities) when the project has a repository. | Auto Triage on again (only if it was on before); PR remediation's severities as they were. |
 | **A group or application** | The same, for each of its projects (subgroups' too, when the budget counts them). Exempt projects are skipped. | The same. |
 
@@ -179,9 +180,23 @@ An open request expires after 14 days (Settings). Every request, decision, comme
 
 **Several budgets on one thing** (a project's own budget and its application's, say): the first to need it restricts it and records what was there before; it is put back only when the last of them releases it.
 
+#### Checkmarx One's AI access control
+
+Checkmarx One 3.73 adds permissions to start AI Triage (`create-ai-triage`, in the role `triage-with-ai`) and AI Remediation (`create-ai-remediation`, in `remediate-with-ai`), at tenant, application or project level. Every cycle Govern checks whether the tenant has them (the role `create-ai-triage` on `ast-app`), shows the answer at the top of **Settings → What Enforce takes away**, and records a switch in the audit log.
+
+- **Follow Checkmarx One** (default): takes the AI permissions away where the tenant has them, the AI views where it does not, and switches by itself when Checkmarx One turns its access control on. Restrictions already in place are widened to the new roles at the next cycle; nothing is put back in between.
+- **AI permissions only**: always the permissions, for a tenant known to have them.
+- **AI views only**: always the views, as before 1.1.35. Stops AI spend on any tenant, but the person no longer sees Risk Orchestration.
+
+**Takes away**, on a person's budget: *AI Triage and AI Remediation* (default), *AI Triage only* or *AI Remediation only*. Checkmarx One reports a person's credits as one total, not by action, so the budget says which action it stops. It applies only with the AI permissions; with the views, both stop. The **What** column of Restrictions shows the choice and the roles taken.
+
+`ast-admin` includes both permissions and is never taken away: a person whose AI access comes from it is **Partial**, with *ast-admin includes create-ai-triage: Govern does not take ast-admin away*. Keep Admins on Monitor, or give them AI through `triage-with-ai` and `remediate-with-ai` instead. A grant on one application or project is not read (Govern reads tenant-wide roles): that person keeps it.
+
+**Settings → Checkmarx One** shows, for the server's own API key, whether the access control is on and whether the key may start AI Triage and AI Remediation, and through which role or group. CxMissionZero's own Triage with AI, credit rules, reports and Fusion use that key, so a key without them is refused by Checkmarx One; the refusal is then said in words (the permission and role, or the on-demand settings that exclude the finding: by default the main branch only; Critical, High and Medium; remediation only for Confirmed findings), not as a bare 403.
+
 #### Partial
 
-Govern never says **Restricted** while Checkmarx One still gives the person an AI role. After removing the roles, it reads the effective roles again; if one remains, the restriction is **Partial**, with the reason: *Group /Developers grants view-risk-management* (the group is not marked AI-only), *A composite role grants …*, or *Still holds …*. Mark such a group as **AI-only** under Settings to let Govern take the person out of it (they are put back on restore), or change the role in Checkmarx One. A budget is also shown **Partial** when one of its restrictions **Failed** (Checkmarx One refused or did not answer: tried again next cycle) or was **Skipped** (PR remediation whose setting could not be read is left on, since it could not be put back exactly; tried again after an hour). Partial is a critical alert, Failed an error, Skipped a warning.
+Govern never says **Restricted** while Checkmarx One still gives the person an AI role. After removing the roles, it reads the effective roles again; if one remains, the restriction is **Partial**, with the reason: *Group /Developers grants view-risk-management* (the group is not marked AI-only), *A composite role grants …*, *ast-admin includes …*, or *Still holds …*. Mark such a group as **AI-only** under Settings to let Govern take the person out of it (they are put back on restore), or change the role in Checkmarx One. A budget is also shown **Partial** when one of its restrictions **Failed** (Checkmarx One refused or did not answer: tried again next cycle) or was **Skipped** (PR remediation whose setting could not be read is left on, since it could not be put back exactly; tried again after an hour). Partial is a critical alert, Failed an error, Skipped a warning.
 
 **Restore mode.** *Exact*: put back what was read before. *Default*: PR remediation that could not be read was turned off anyway (only with **Turn off PR remediation even when its setting cannot be read** on); restore then sets Checkmarx One's default, `CRITICAL` and `HIGH`.
 
@@ -237,7 +252,10 @@ A decision is kept, is in the audit log (who, when, why), applies at once (budge
 | **Most targets per breach, by default** | 25 | For new budgets, 1 to 10,000. |
 | **Open requests expire after** | 14 days | 1 to 365. |
 | **Usage counts as stale after** | 3 cycles without a complete read | A level whose last complete read is older than this many cycles counts as stale; a read that fails part-way keeps the previous complete one and marks the level stale at once. |
-| **AI roles to remove from a person** | the three `view-risk-management…` roles | 1 to 20 role names; adding `view-scans` asks you to confirm. |
+| **How Enforce stops a person's AI spend** | Follow Checkmarx One | Follow Checkmarx One, AI permissions only, or AI views only ([AI access control](#checkmarx-ones-ai-access-control)). |
+| **AI Triage: roles to remove** | `triage-with-ai`, `create-ai-triage` | 1 to 20 role names, used with the AI permissions. |
+| **AI Remediation: roles to remove** | `remediate-with-ai`, `create-ai-remediation` | 1 to 20 role names, used with the AI permissions. |
+| **AI views** | the three `view-risk-management…` roles | 1 to 20 role names, used on a tenant without the AI access control; adding `view-scans` asks you to confirm. |
 | **AI-only groups** | none | Groups Govern may take a person out of to remove an AI role (up to 100). |
 | **Turn off PR remediation even when its setting cannot be read** | Off | Off: such projects are reported, not changed. On: turned off, and restored to the default. |
 | **Send from severity** | Warning | The lowest severity sent by any channel. Every alert is in the feed either way. |
@@ -303,6 +321,7 @@ All through the server's own Checkmarx One connection (the integration's API key
 | Projects, applications | `GET /api/projects`, `GET /api/applications` (`limit=100`, `offset`) | Org read | Read projects and applications, tenant-wide |
 | The `ast-app` client | `GET {IAM}/auth/admin/realms/{tenant}/clients?clientId=ast-app&max=1&search=true` | Restricting a user | IAM administration |
 | A user's AI roles | `GET …/users/{id}/role-mappings/clients/{uuid}` and `…/composite`; `GET …/users/{id}/groups`, `GET …/groups/{id}/role-mappings/clients/{uuid}/composite` | Restricting, restoring, checking a user | IAM administration (read) |
+| AI access control | `GET {IAM}/auth/admin/realms/{tenant}/clients/{uuid}/roles/create-ai-triage` (404: not on); a role's contents `…/roles/{name}/composites` | Every cycle; Settings → Checkmarx One (cached 5 min) | IAM administration (read) |
 | Remove, add back AI roles | `DELETE` / `POST …/users/{id}/role-mappings/clients/{uuid}` | Enforce, restore | IAM administration: manage role mappings |
 | Leave, rejoin an AI-only group | `DELETE` / `PUT …/users/{id}/groups/{groupId}` | Enforce, restore | IAM administration: manage group membership |
 | Auto Triage | `GET` / `PUT /api/ai-agents-coordinator/projects/{id}/configuration` | Restricting, restoring, checking a project | Manage the project's configuration |

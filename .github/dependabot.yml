@@ -1,0 +1,25 @@
+# Dependabot opens a pull request when a dependency, a GitHub Action or the container's base image has an update.
+# Each pull request still goes through the release rules in CLAUDE.md (tests, benchmark, status rows) before it merges.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      production:
+        dependency-type: production
+      development:
+        dependency-type: development
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

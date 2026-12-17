@@ -211,7 +211,7 @@ export function registerPeopleRoutes(app, d) {
         settings,
         systemEmail({ appName, subject: `Your ${appName} sign-in email was changed`, lines: [line], facts: [['Changed at', utc(Date.now())]], footer: 'Not expected? Tell an administrator at once.', replyHelp: false }),
         { exact: true, to: [to] },
-      ).catch((error) => console.error(`[profile] Could not tell ${logSafe(to)} about the new email: ${logSafe(error.message)}`));
+      ).catch((error) => console.error(`[profile] Could not tell the ${to === before ? 'old' : 'new'} address about the email change (both are in the audit log): ${logSafe(error.message)}`));
     }
   }
 

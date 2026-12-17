@@ -70,3 +70,18 @@ test('absent columns leave fields unchanged; unknown headers are refused; versio
   assert.throws(() => validateCsv('x'.repeat(1024 * 1024 + 1), { budgets, exemptions }), { status: 413 });
   assert.throws(() => validateCsv('entity_type,entity_id\n"open', { budgets, exemptions }), /quoted/);
 });
+
+test('takes_away: a person\'s budget keeps its choice through export and import; a wrong value is refused', () => {
+  const { budgets, exemptions, list } = fixture();
+  list[0].takesAway = 'triage';
+  const rows = parseCsv(exportCsv(budgets.values(), exemptions));
+  const header = rows[0];
+  const u = rows.findIndex((r) => r[3] === 'u1');
+  assert.equal(rows[u][header.indexOf('takes_away')], 'triage');
+  const text = () => rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',')).join('\n');
+  assert.equal(validateCsv(text(), { budgets, exemptions }).summary.unchanged, 3);
+  rows[u][header.indexOf('takes_away')] = 'Remediation';
+  assert.deepEqual(validateCsv(text(), { budgets, exemptions }).rows.find((r) => r.action === 'update').changes, [{ field: 'takes_away', before: 'triage', after: 'remediation' }]);
+  rows[u][header.indexOf('takes_away')] = 'everything';
+  assert.equal(validateCsv(text(), { budgets, exemptions }).summary.errors, 1);
+});

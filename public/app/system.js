@@ -680,7 +680,7 @@ export async function loadIntegration() {
   if (set) addresses.open = true;
   $('integration-remove').hidden = !info.keyStored;
   $('integration-key').placeholder = state.me?.via === 'cxone' ? 'Blank: use the key you signed in with' : 'Paste the API key for this server';
-  if (info.connected) loadAiAccess();
+  if (info.connected && can('integration.cxone')) loadAiAccess();
   else $('connection-ai').hidden = true;
 }
 

@@ -2045,11 +2045,13 @@ export function initGovern({ api, $, toast, showError, setStatus, fmtDateTime, t
     const mode = $('gv-set-form').querySelector('input[name="aiControl"]:checked')?.value ?? 'follow';
     const line = $('gv-set-aictl');
     line.className = `gv-aictl ${ctl.on === true ? 'on' : ctl.on === false ? 'off' : ''}`;
+    // The time apart from the sentences: "Checked" and "3 min ago" are translated as they are elsewhere.
+    const checked = ctl.checkedAt ? ` <span class="hint"><span>${esc('Checked')}</span> <b>${esc(ago(ctl.checkedAt))}</b></span>` : '';
     line.innerHTML = ctl.on === true
-      ? `<strong>${esc("Checkmarx One's AI access control is on for this tenant.")}</strong> ${esc('Its AI Triage and AI Remediation permissions exist, so Govern can stop AI spend without hiding Risk Orchestration.')}${ctl.checkedAt ? ` <span class="hint">${esc(`Checked ${ago(ctl.checkedAt)}.`)}</span>` : ''}`
+      ? `<strong>${esc("Checkmarx One's AI access control is on for this tenant.")}</strong> <span>${esc('Its AI Triage and AI Remediation permissions exist, so Govern can stop AI spend without hiding Risk Orchestration.')}</span>${checked}`
       : ctl.on === false
-        ? `<strong>${esc("Checkmarx One's AI access control is not on for this tenant yet.")}</strong> ${esc('Following Checkmarx One, Govern takes away the AI views, as before, and switches by itself when it is turned on.')}${ctl.checkedAt ? ` <span class="hint">${esc(`Checked ${ago(ctl.checkedAt)}.`)}</span>` : ''}`
-        : esc('Whether this tenant has Checkmarx One\'s AI access control is told at the next cycle (it needs the IAM address).');
+        ? `<strong>${esc("Checkmarx One's AI access control is not on for this tenant yet.")}</strong> <span>${esc('Following Checkmarx One, Govern takes away the AI views, as before, and switches by itself when it is turned on.')}</span>${checked}`
+        : `<span>${esc('Whether this tenant has Checkmarx One\'s AI access control is told at the next cycle (it needs the IAM address).')}</span>`;
     const permissions = mode === 'permissions' || (mode === 'follow' && ctl.on === true);
     for (const id of ['gv-set-triage', 'gv-set-remediation']) $(id).closest('.field').classList.toggle('is-off', !permissions);
     $('gv-set-roles').closest('.field').classList.toggle('is-off', permissions);
