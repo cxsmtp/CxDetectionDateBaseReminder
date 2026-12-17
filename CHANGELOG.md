@@ -8,6 +8,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 
 | Version | Requests/s, failed | Report opens p95 | Triage polls p95 | Tests | Dependencies | Checkmarx One |
 | --- | --- | --- | --- | --- | --- | --- |
+| MZ-01.01.37 | 510 and 515/s, 0 (main 519 and 514, 0; two pairs) | 1.0 and 0.9 s (0.6 and 0.6 s; same server code, run-to-run variance) | 357 and 143 ms (278 and 147 ms) | 1,340 + 20 in a browser | 0 vulnerabilities | Scan 5e102acc of main: 1,372 results, 1,366 marked not exploitable, 6 open: 4 BusyBox CVEs in the base image (now really fixed in the shipped image), Branch-Protection and Code-Review |
 | MZ-01.01.36 | 515 and 494/s, 0 (main 504 and 517, 0; two pairs) | 4.8 and 0.7 s (0.4 and 0.8 s; same code, run-to-run variance) | 236 and 193 ms (126 and 184 ms) | 1,338 + 20 in a browser | 0 vulnerabilities | Scan 1eb6de04 of main: 1,370 results, 1,366 marked not exploitable, 4 open (0 / 2 / 2 / 0): Security-Policy (fixed here), the BusyBox CVE in Alpine's base image, Branch-Protection and Code-Review |
 | MZ-01.01.35 | 500, 490 and 515/s, 0 (main 507, 511 and 517, 0; three pairs, the second branch run alongside other tests) | 3.4, 6.9 and 0.3 s (3.2, 3.0 and 2.2 s) | 234, 367 and 74 ms (179, 389 and 178 ms) | 1,338 + 20 in a browser | 0 vulnerabilities | Scan db855470 of this code, the first release on a new project with a wider preset: 1,367 results; every one read, and 1,359 now marked not exploitable in Checkmarx One with their reasons, leaving **8 open (0 / 3 / 5 / 0)**: the container CVE, Branch-Protection and Code-Review, and 5 Scorecard checks this release fixes once main is read. Of the 1,367: 11 fixed (gone from the branch scans) and 5 Scorecard checks fixed for when main is read, 3 hardened, the rest not exploitable ([review](docs/security/mz-01.01.35-review.md)). |
 | MZ-01.01.34 | 488 and 477/s, 0 (main 501 and 487, 0; two pairs on a new, noisier host) | 7.2 and 6.8 s (3.9 and 6.6 s) | 855 and 503 ms (335 and 882 ms) | 1,325 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
@@ -122,6 +123,14 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.25 | 501/s, 0 | 6.2 s | 689 ms | 331 | 0 | Scan 0d6b0f2e: SAST 4 / 19 / 38 / 77 + 5 API; fixed in MZ-01.00.26 |
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
+
+## MZ-01.01.37 — 2026-12-17 22:00 UTC · [#161](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/161)
+
+- **The image really takes Alpine's OS fixes.** The release build had reused a cached `apk upgrade`, so MZ-01.01.35 and MZ-01.01.36 shipped BusyBox 1.38.0-r9 with four known CVEs. None was reachable, because the server starts only `git`, without a shell. Every release build now runs the upgrade again.
+- **Each release checks it.** Once the image is signed, the release run starts it and turns red if any OS package has a newer build on Alpine.
+- **Building it yourself.** `--build-arg OS_PACKAGES_AS_OF=<date>` takes the newest OS fixes past a build cache ([docs/container.md](docs/container.md)).
+- **A correction.** MZ-01.01.35's review had said the shipped image already had the BusyBox fix; it now says it did not ([review](docs/security/mz-01.01.37-review.md)).
+- **Status.** 1,340 tests pass (one is skipped when run as root and passes in CI), with 20 that drive the page in Chromium. `npm audit --omit=dev` finds nothing. Two benchmark pairs: 510 and 515 requests a second against main's 519 and 514, no failed request. The server's code is main's, so the branch's slower report-open tail (983 and 939 ms at p95, against 649 and 563) is run-to-run variance. Checkmarx One scan 5e102acc of main: 6 open. They are the 4 BusyBox CVEs, listed until Alpine rebuilds its base image, and Branch-Protection and Code-Review, which are repository settings.
 
 ## MZ-01.01.36 — 2026-12-17 21:30 UTC · [#160](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/160)
 
