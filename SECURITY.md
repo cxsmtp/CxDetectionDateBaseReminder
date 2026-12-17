@@ -6,12 +6,13 @@ Only the latest MissionZero release (MZ-xx.xx.xx, shown under Help → About and
 
 ## Reporting a vulnerability
 
-Please report a suspected vulnerability privately, not in a public issue:
+Please report a suspected vulnerability privately, not in a public issue, through GitHub's private vulnerability reporting: <https://github.com/cxsmtp/CxDetectionDateBaseReminder/security/advisories/new> (or the repository's **Security** tab → **Report a vulnerability**). Describe what you found, the version, and how to reproduce it.
 
-1. Open the repository's **Security** tab on GitHub.
-2. Choose **Report a vulnerability**, and describe what you found, the version, and how to reproduce it.
+What happens next:
 
-You get an acknowledgement within five working days. Once the report is confirmed, the fix is released as soon as it is ready, and the reporter is credited in the CHANGELOG entry unless they ask otherwise.
+- You get an acknowledgement within 5 working days.
+- Within 14 days we confirm whether it is a vulnerability, and how severe, or explain why not.
+- A confirmed vulnerability is fixed in a new release as soon as the fix is ready, within 90 days of the report at the latest. The advisory is published, and the reporter credited in the CHANGELOG entry unless they ask otherwise, once the fix is released. Please keep the details private until then.
 
 ## How each release is checked
 
