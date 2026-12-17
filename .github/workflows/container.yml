@@ -240,13 +240,6 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      # The OS packages are Alpine's latest: nothing in the published image has a newer build with fixes.
-      - name: OS packages are current
-        run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}@${{ steps.build.outputs.digest }}"
-          behind=$(docker run --rm --platform linux/amd64 --user 0 --entrypoint /bin/sh "$image" -c 'apk update -q > /dev/null && apk version -l "<" | tail -n +2')
-          if [ -n "$behind" ]; then echo "::error::OS packages with newer fixes on Alpine:"; echo "$behind"; exit 1; fi
-          echo "Every OS package is Alpine's latest build."
       # The file list the server checks itself against: the same bytes on both platforms, then signed.
       - name: The file list, identical on amd64 and arm64
         id: files
@@ -347,3 +340,11 @@ jobs:
           subject-name: ${{ steps.files.outputs.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+      # Last, once the image is signed: its OS packages are Alpine's latest (nothing has a newer build with fixes).
+      # A red run here means the build cache kept old packages; the image is published and signed all the same.
+      - name: OS packages are current
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}@${{ steps.build.outputs.digest }}"
+          behind=$(docker run --rm --platform linux/amd64 --user 0 --entrypoint /bin/sh "$image" -c 'apk update -q > /dev/null && apk version -l "<" | tail -n +2')
+          if [ -n "$behind" ]; then echo "::error::OS packages with newer fixes on Alpine:"; echo "$behind"; exit 1; fi
+          echo "Every OS package is Alpine's latest build."

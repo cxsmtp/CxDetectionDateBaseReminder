@@ -145,7 +145,7 @@ The image runs `apk upgrade` while it builds, but a build cache keeps that step'
 podman build --build-arg OS_PACKAGES_AS_OF=2026-12-17 -t mission-zero .
 ```
 
-The release workflow passes its run id, and it fails a release if any OS package in the image has a newer build on Alpine.
+The release workflow passes its run id. Once the image is signed, it checks the published image and turns the run red if any OS package has a newer build on Alpine.
 
 ## What is in the image
 
