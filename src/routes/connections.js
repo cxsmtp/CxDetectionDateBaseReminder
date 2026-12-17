@@ -346,7 +346,8 @@ export function registerConnectionRoutes(app, d) {
           }
         }
       } catch (error) {
-        data.error = String(error.message ?? error).slice(0, 200);
+        // Checkmarx One's worded answer (method, path and status); anything else in fixed words.
+        data.error = error.status ? String(error.message).slice(0, 200) : 'Checkmarx One could not be reached.';
       }
     }
     aiAccessSeen.set(tenantId, { at: Date.now(), data });
