@@ -43767,5 +43767,203 @@
   "seen": [
    "valuemap › counting"
   ]
+ },
+ "How Enforce stops a person's AI spend": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › settings › span › What Enforce takes away"
+  ]
+ },
+ "<strong>Follow Checkmarx One</strong> (recommended)<small>Take away the AI permissions where Checkmarx One has them; on a tenant without them yet, the AI views. Switches by itself when Checkmarx One turns its access control on.</small>": {
+  "kind": "html",
+  "seen": [
+   "Labs › Govern › settings › span › What Enforce takes away"
+  ]
+ },
+ "AI permissions only": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › budgets › strong › What Enforce takes away"
+  ]
+ },
+ "Take away starting AI Triage and AI Remediation. The person keeps seeing findings and Risk Orchestration.": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › settings › small › What Enforce takes away"
+  ]
+ },
+ "<strong>AI views only</strong> (as before)<small>Take away the Risk Orchestration views. Stops AI spend on any tenant, but the person no longer sees Risk Orchestration at all.</small>": {
+  "kind": "html",
+  "seen": [
+   "Labs › Govern › settings › span › What Enforce takes away"
+  ]
+ },
+ "AI Triage: roles to remove": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › settings › span › What Enforce takes away"
+  ]
+ },
+ "Add another AI Triage role": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "Labs › Govern › settings › input › What Enforce takes away"
+  ]
+ },
+ "AI Remediation: roles to remove": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › settings › span › What Enforce takes away"
+  ]
+ },
+ "Add another AI Remediation role": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "Labs › Govern › settings › input › What Enforce takes away"
+  ]
+ },
+ "AI views <small>(on a tenant without Checkmarx One's AI access control)</small>": {
+  "kind": "html",
+  "seen": [
+   "Labs › Govern › settings › span › What Enforce takes away"
+  ]
+ },
+ "<strong>Admins:</strong> Checkmarx One's <code>ast-admin</code> role includes both AI permissions. Govern never takes <code>ast-admin</code> away, so a person whose AI access comes from it is partly restricted, with the reason. Keep Admins on Monitor, or give them AI through <code>triage-with-ai</code> and <code>remediate-with-ai</code> instead.": {
+  "kind": "html",
+  "seen": [
+   "connection: cxone › p › What Enforce takes away"
+  ]
+ },
+ "<strong>Granted on an application or a project:</strong> Checkmarx One can grant the AI permissions for one application or project. Govern reads tenant-wide grants only: a person with such a grant keeps it.": {
+  "kind": "html",
+  "seen": [
+   "Labs › Govern › settings › p › What Enforce takes away"
+  ]
+ },
+ "Checkmarx One's AI access control is on for this tenant.": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › settings › strong › What Enforce takes away"
+  ]
+ },
+ "Its AI Triage and AI Remediation permissions exist, so Govern can stop AI spend without hiding Risk Orchestration.": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › settings › span › What Enforce takes away"
+  ]
+ },
+ "Checkmarx One's AI access control is not on for this tenant yet.": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › settings › strong › What Enforce takes away"
+  ]
+ },
+ "Following Checkmarx One, Govern takes away the AI views, as before, and switches by itself when it is turned on.": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › settings › span › What Enforce takes away"
+  ]
+ },
+ "Whether this tenant has Checkmarx One's AI access control is told at the next cycle (it needs the IAM address).": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › settings › span › What Enforce takes away"
+  ]
+ },
+ "Takes away": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › budgets › span › What Enforce takes away"
+  ]
+ },
+ "AI Triage and AI Remediation": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › budgets › span › What Enforce takes away"
+  ]
+ },
+ "AI Triage only": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › budgets › span › What Enforce takes away"
+  ]
+ },
+ "AI Remediation only": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › budgets › span › What Enforce takes away"
+  ]
+ },
+ "Checkmarx One reports a person's credits as one total, not by action, so you choose what the budget stops. Used where Checkmarx One has its AI access control; otherwise the AI views are taken away.": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › budgets › p › What Enforce takes away"
+  ]
+ },
+ "Taken away:": {
+  "kind": "text",
+  "seen": [
+   "Labs › Govern › budgets › span › What Enforce takes away"
+  ]
+ },
+ "Checkmarx One's AI access control": {
+  "kind": "text",
+  "seen": [
+   "connection: cxone › span › What Enforce takes away"
+  ]
+ },
+ "This key may start AI Triage": {
+  "kind": "text",
+  "seen": [
+   "connection: cxone › span › What Enforce takes away"
+  ]
+ },
+ "through a group": {
+  "kind": "text",
+  "seen": [
+   "connection: cxone › span › What Enforce takes away"
+  ]
+ },
+ "through": {
+  "kind": "text",
+  "seen": [
+   "connection: cxone › span › What Enforce takes away"
+  ]
+ },
+ "This key may start AI Remediation": {
+  "kind": "text",
+  "seen": [
+   "connection: cxone › span › What Enforce takes away"
+  ]
+ },
+ "Reports, credit rules and Fusion cannot start AI Remediation. Give the key's user": {
+  "kind": "text",
+  "seen": [
+   "connection: cxone › span › What Enforce takes away"
+  ]
+ },
+ "Reports and credit rules cannot start AI Triage. Give the key's user": {
+  "kind": "text",
+  "seen": [
+   "connection: cxone › span › What Enforce takes away"
+  ]
+ },
+ "Checkmarx One's on-demand settings can still refuse an action: by default the main branch only; Critical, High and Medium; and remediation only for Confirmed findings. MissionZero then says which setting stopped it.": {
+  "kind": "text",
+  "seen": [
+   "connection: cxone › p › What Enforce takes away"
+  ]
+ },
+ "Checkmarx One's AI access control is not on for this tenant yet: starting AI Triage and AI Remediation needs no permission of its own.": {
+  "kind": "text",
+  "seen": [
+   "connection: cxone › p › What Enforce takes away"
+  ]
+ },
+ "Could not read the AI permissions from Checkmarx One:": {
+  "kind": "text",
+  "seen": [
+   "connection: cxone › p › What Enforce takes away"
+  ]
  }
 }

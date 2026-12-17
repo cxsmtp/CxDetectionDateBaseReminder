@@ -133,6 +133,8 @@ These now have separate entries.
 
 **Added after collection.** Six entries were translated afterwards and then reviewed twice in all nine languages: the date-range "From"/"To", the code-author confidence badges "Sure", "Check" and "Unsure", and the calendar "Last month".
 
+**Added in MZ-01.01.35.** 33 entries in all fourteen languages, for Govern and Checkmarx One's AI access control: **What Enforce takes away** (how Enforce stops a person's AI spend, its three choices, the AI Triage and AI Remediation role lists, the notes on `ast-admin` and on grants for one application or project, and whether the tenant has the access control), a person's budget's **Takes away** and the Restrictions labels, and **Settings → Checkmarx One**'s rows on what the server's key may start. Role and permission names (`triage-with-ai`, `create-ai-triage`, `ast-admin`…) and *Risk Orchestration* stay in English. Translated once and not yet reviewed a second time.
+
 **Changed in MZ-01.01.34.** 12 entries in all fourteen languages, for Value Map's counting of each issue once: the explanations of Reported, Fixed in code, Changed away, Reoccurred and Days to fix (rewritten; their old wording removed), the **Came back** column and its explanation, the Reoccurred tile's "back N times", the notices "Counting again" and "Issues came back N times", and the **old counting** mark on earlier snapshots.
 
 **Added in MZ-01.01.33.** 469 entries in all fourteen languages, for pages added since MZ-01.01.21 and never collected:
