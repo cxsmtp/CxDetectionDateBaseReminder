@@ -535,6 +535,7 @@ test('nothing secret reaches the audit log or the server log: no token, no code,
     assert.doesNotMatch(text, new RegExp(form.get('code_verifier')));
   }
   assert.match(log, /! \[single sign-on\] Not signed in \(token\): the ID token has expired\./, 'a scrubbed line for the Admin');
+  assert.doesNotMatch(log.split('\n').filter((l) => l.includes('Not signed in')).join('\n'), /@/, 'no email address in the plain server log');
 });
 
 test('turned off again: the button goes, and an answer on its way back is refused', async () => {
