@@ -8,6 +8,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 
 | Version | Requests/s, failed | Report opens p95 | Triage polls p95 | Tests | Dependencies | Checkmarx One |
 | --- | --- | --- | --- | --- | --- | --- |
+| MZ-01.01.35 | 500, 490 and 515/s, 0 (main 507, 511 and 517, 0; three pairs, the second branch run alongside other tests) | 3.4, 6.9 and 0.3 s (3.2, 3.0 and 2.2 s) | 234, 367 and 74 ms (179, 389 and 178 ms) | 1,338 + 20 in a browser | 0 vulnerabilities | Scan 0403f9ce of this code, the first on a new project with a wider preset: 1,366 open (0 / 44 / 681 / 612, 29 info), all still to verify; every one read: 11 fixed (gone from the branch scans) and 5 Scorecard checks fixed for when main is read, 3 hardened, the rest not exploitable ([review](docs/security/mz-01.01.35-review.md)). |
 | MZ-01.01.34 | 488 and 477/s, 0 (main 501 and 487, 0; two pairs on a new, noisier host) | 7.2 and 6.8 s (3.9 and 6.6 s) | 855 and 503 ms (335 and 882 ms) | 1,325 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.33 | 485 and 513/s, 0 (main 492 and 489, 0; two pairs, the same server code) | 4.5 and 5.2 s (3.7 and 3.9 s) | 399 and 337 ms (247 and 206 ms) | 1,317 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
 | MZ-01.01.32 | 510 and 516/s, 0 (main 507 and 514, 0; two pairs, the same server code) | 4.0 and 3.8 s (3.1 and 4.9 s) | 245 and 129 ms (223 and 254 ms) | 1,317 + 20 in a browser | 0 vulnerabilities | No new scan (the Checkmarx One connector needs signing in again); the last, 85de11ec of MZ-01.01.20: 228 open (1 / 6 / 94 / 124, 3 info), all still to verify. MZ-01.01.21 to this release are not scanned yet. |
@@ -120,6 +121,16 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.25 | 501/s, 0 | 6.2 s | 689 ms | 331 | 0 | Scan 0d6b0f2e: SAST 4 / 19 / 38 / 77 + 5 API; fixed in MZ-01.00.26 |
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
+
+## MZ-01.01.35 — 2026-12-17 16:40 UTC · [#157](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/157)
+
+- **Govern follows Checkmarx One's AI access control.** Where a tenant has Checkmarx One's new AI Triage and AI Remediation permissions (version 3.73), Enforce takes away a person's right to start them and leaves Risk Orchestration visible; on a tenant without them, it takes the AI views as before. Govern checks every cycle, says which it uses under **Settings → What Enforce takes away**, and switches by itself.
+- **A person's budget says what it takes away.** *AI Triage and AI Remediation*, *AI Triage only* or *AI Remediation only*, in the budget editor, the Restrictions table and the budget CSV (`takes_away`).
+- **Admins are named, never stripped.** `ast-admin` includes both permissions and is never removed: a person whose AI comes from it is shown as partly restricted, with the reason.
+- **Settings → Checkmarx One shows the key's AI rights.** Whether the access control is on, and whether the server's own key may start AI Triage and AI Remediation, through which role or group.
+- **AI refusals in words.** When Checkmarx One refuses AI Triage or AI Remediation, reports and credit rules say why (the permission, or the project's AI settings) instead of a bare 403.
+- **The first Checkmarx One scans of this code on the new project.** Every one of its 1,371 results was read. People's email addresses no longer go to the plain server log (the audit log keeps them); the base image is pinned by digest; Dependabot and a security policy are added. The rest are judged not exploitable, each with its reason ([review](docs/security/mz-01.01.35-review.md)).
+- **Status.** 1,338 tests pass (one is skipped when run as root and passes in CI), with 20 that drive the page in Chromium. `npm audit --omit=dev` finds nothing. Three benchmark pairs: 500, 490 and 515 requests a second against main's 507, 511 and 517, no failed request; the second branch run's slower tail came from tests run alongside it, and the clean third pair had the faster tail. Checkmarx One scan 0403f9ce of this code: 1,366 open, every one still To verify, and judged in the review.
 
 ## MZ-01.01.34 — 2026-12-15 19:02 UTC · [#156](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/156)
 

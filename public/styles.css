@@ -4902,3 +4902,8 @@ td .vm-sev { display: inline-flex; width: 70px; vertical-align: middle; margin: 
 .cx-ai-access { margin: 12px 0 4px; padding-top: 10px; border-top: 1px solid var(--border); }
 .cx-ai-access h3 { font-size: 13.5px; margin: 0 0 6px; }
 .cx-ai-access .v code { font-size: 12px; }
+/* Settings → Checkmarx One, the key's AI rights: words in the page's font, role names in code. */
+.cx-ai-access .v { font-family: inherit; }
+.cx-ai-access .v code { font-family: var(--mono); }
+/* Govern settings: the two notes on what Enforce cannot take away (ast-admin, grants on one application or project). */
+.gv-ai-note { margin: 0 0 10px; }

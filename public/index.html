@@ -3302,8 +3302,8 @@ BITBUCKET_TOKEN_2=…  BITBUCKET_URL_2=https://bitbucket.acme.com</pre>
                       <p class="status warn gv-warn-line" id="gv-set-viewscans" hidden>view-scans also stops the person seeing scans at all. Only tick it if the teams agreed.</p>
                     </div>
                   </div>
-                  <p class="hint"><strong>Admins:</strong> Checkmarx One's <code>ast-admin</code> role includes both AI permissions. Govern never takes <code>ast-admin</code> away, so a person whose AI access comes from it is partly restricted, with the reason. Keep Admins on Monitor, or give them AI through <code>triage-with-ai</code> and <code>remediate-with-ai</code> instead.</p>
-                  <p class="hint"><strong>Granted on an application or a project:</strong> Checkmarx One can grant the AI permissions for one application or project. Govern reads tenant-wide grants only: a person with such a grant keeps it.</p>
+                  <p class="hint gv-ai-note" data-help-keep><strong>Admins:</strong> Checkmarx One's <code>ast-admin</code> role includes both AI permissions. Govern never takes <code>ast-admin</code> away, so a person whose AI access comes from it is partly restricted, with the reason. Keep Admins on Monitor, or give them AI through <code>triage-with-ai</code> and <code>remediate-with-ai</code> instead.</p>
+                  <p class="hint gv-ai-note" data-help-keep><strong>Granted on an application or a project:</strong> Checkmarx One can grant the AI permissions for one application or project. Govern reads tenant-wide grants only: a person with such a grant keeps it.</p>
                   <div class="field" id="gv-set-groups"><span>AI-only groups <small>(Govern may remove a person from them)</small></span>
                     <div class="chip-input"><span class="gv-chip-list" id="gv-set-groups-chips"></span><input type="search" data-gv-pick-q autocomplete="off" role="combobox" aria-expanded="true" aria-controls="gv-set-groups-list" placeholder="Add a group" aria-label="Add a group" /></div>
                     <div class="gv-pick" role="listbox" id="gv-set-groups-list" data-gv-pick-list hidden></div>
