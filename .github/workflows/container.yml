@@ -234,11 +234,19 @@ jobs:
           build-args: |
             MZ_COMMIT=${{ github.sha }}
             MZ_REPOSITORY=${{ github.repository }}
+            OS_PACKAGES_AS_OF=${{ github.run_id }}-${{ github.run_attempt }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # The OS packages are Alpine's latest: nothing in the published image has a newer build with fixes.
+      - name: OS packages are current
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}@${{ steps.build.outputs.digest }}"
+          behind=$(docker run --rm --platform linux/amd64 --user 0 --entrypoint /bin/sh "$image" -c 'apk update -q > /dev/null && apk version -l "<" | tail -n +2')
+          if [ -n "$behind" ]; then echo "::error::OS packages with newer fixes on Alpine:"; echo "$behind"; exit 1; fi
+          echo "Every OS package is Alpine's latest build."
       # The file list the server checks itself against: the same bytes on both platforms, then signed.
       - name: The file list, identical on amd64 and arm64
         id: files

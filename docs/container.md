@@ -137,6 +137,16 @@ docker build --secret id=ca,src=company-ca.pem -t mission-zero .
 
 `podman build` takes the same flag.
 
+## Building it yourself with the latest OS fixes
+
+The image runs `apk upgrade` while it builds, but a build cache keeps that step's result from the first build. To take Alpine's newest fixes, give the build a new value each time:
+
+```
+podman build --build-arg OS_PACKAGES_AS_OF=2026-12-17 -t mission-zero .
+```
+
+The release workflow passes its run id, and it fails a release if any OS package in the image has a newer build on Alpine.
+
 ## What is in the image
 
 - `alpine:3.25` with Alpine's own Node.js 26 package (the current LTS line), plus `git` (Beta
