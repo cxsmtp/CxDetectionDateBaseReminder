@@ -146,7 +146,7 @@ const fmt = (n) => (Math.round(Number(n) * 100) / 100).toLocaleString('en');
 export function planTargets(budget, index, isExempt) {
   if (budget.entityType === 'user') {
     const u = index.org.users.get(budget.entityId);
-    return [{ kind: 'user_roles', targetId: budget.entityId, type: 'user', label: u ? [u.email || u.username].filter(Boolean)[0] ?? budget.entityId : budget.entityLabel || budget.entityId }];
+    return [{ kind: 'user_roles', targetId: budget.entityId, type: 'user', label: u ? [u.email || u.username].filter(Boolean)[0] ?? budget.entityId : budget.entityLabel || budget.entityId, takesAway: budget.takesAway ?? 'both' }];
   }
   const out = [];
   for (const pid of index.projectsOf(budget.entityType, budget.entityId, { includeSubgroups: budget.includeSubgroups })) {

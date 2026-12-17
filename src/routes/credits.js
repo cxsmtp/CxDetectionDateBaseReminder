@@ -9,6 +9,7 @@
  * - registerCreditRoutes: the Credits page (the pool, taking credits back, giving them, a run across projects);
  * - registerCreditUsageRoute: GET /api/credits/usage, the usage chart.
  */
+import { aiRefusal } from '../ai-refusal.js';
 import { config } from '../config.js';
 import { listProjects } from '../cxone/projects.js';
 import { onBranch } from '../cxone/branches.js';
@@ -528,7 +529,7 @@ export function registerCreditRunRoutes(app, d) {
           startedFindings.push(...group);
         } catch (error) {
           failed += group.length;
-          errors.push(`${projectName}: ${error.message}`);
+          errors.push(`${projectName}: ${aiRefusal(error, 'triage') ?? error.message}`);
           auditCredit({
             ...base, outcome: 'failed', reason: error.message,
             upstream: { call: 'POST /api/ai-triage/triage', status: error.status ?? 0, error: String(error.body || error.message).slice(0, 500), ms: Date.now() - started },
@@ -710,7 +711,7 @@ export function registerCreditRunRoutes(app, d) {
           startedFindings.push(...group);
         } catch (error) {
           failed += group.length;
-          errors.push(`${projectName}: ${error.status === 402 ? 'Checkmarx One has no credits left for AI Remediation' : error.message}`);
+          errors.push(`${projectName}: ${error.status === 402 ? 'Checkmarx One has no credits left for AI Remediation' : aiRefusal(error, 'remediation') ?? error.message}`);
           auditCredit({
             ...base, outcome: 'failed', reason: error.message,
             upstream: { call: 'POST /api/remediation/remediate', status: error.status ?? 0, error: String(error.body || error.message).slice(0, 500), ms: Date.now() - started },

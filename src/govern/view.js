@@ -88,6 +88,8 @@ export function buildView(svc, now = Date.now(), seq = 0) {
       since: r.appliedAt ?? null,
       restoreMode: r.preState?.restoreMode ?? (r.kind === 'user_roles' ? 'exact' : r.restoreMode ?? 'exact'),
       partial: r.partial ?? [],
+      // A person's: the roles taken away (each put back at release), and what the budgets holding them take away.
+      ...(r.kind === 'user_roles' ? { taken: (r.preState?.directRemoved ?? []).map((x) => x.name), takesAway: [...new Set(refs.map((ref) => ref.takesAway ?? 'both'))] } : {}),
       note: r.note ?? '',
       error: r.error ?? '',
       releaseReason: r.releaseReason ?? '',
@@ -148,6 +150,7 @@ export function buildView(svc, now = Date.now(), seq = 0) {
       includeSubgroups: b.includeSubgroups,
       countExisting: b.countExisting,
       holdUntilReleased: b.holdUntilReleased,
+      takesAway: b.takesAway ?? 'both',
       maxTargets: b.maxTargets,
       fanoutConfirmedAt: b.fanoutConfirmedAt,
       notes: b.notes,

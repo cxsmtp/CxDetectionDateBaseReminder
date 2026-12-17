@@ -77,6 +77,9 @@ const ATTRIBUTION_TAB_HINT = {
 
 export const WINDOW_LABEL = { last_month: 'Last month', last_30_days: 'Last 30 days', last_90_days: 'Last 90 days', last_180_days: 'Last 180 days', last_year: 'Last year' };
 export const DEFAULT_AI_ROLES = ['view-risk-management', 'view-risk-management-dashboard', 'view-risk-management-tab'];
+// Checkmarx One's AI access control (CX-3066): the roles and permissions to start AI Triage and AI Remediation.
+export const DEFAULT_TRIAGE_ROLES = ['triage-with-ai', 'create-ai-triage'];
+export const DEFAULT_REMEDIATION_ROLES = ['remediate-with-ai', 'create-ai-remediation'];
 const CSV_FIELD_LABEL = { amount: 'Budget', period: 'Period', custom_start: 'From', custom_end: 'To', warn_pct: 'Warn at', mode: 'Mode', active: 'Active', include_members: 'Count members', include_subgroups: 'Count subgroups', count_existing: 'Count earlier usage', hold_until_released: 'Hold until released', max_targets: 'Most targets', exempt: 'Exempt', exempt_reason: 'Exemption reason', notes: 'Notes', entity_label: 'Label' };
 export const csvFieldLabel = (f) => CSV_FIELD_LABEL[f] ?? f;
 
@@ -382,11 +385,17 @@ export function requestColumns({ when = isoDay, me = '' } = {}) {
 }
 
 export function restrictionColumns({ when = isoDay, canRestore = false } = {}) {
+  // A person's restriction that stops one action only (Checkmarx One's AI access control): which.
+  const takesLine = (r) => {
+    const t = r.takesAway ?? [];
+    if (r.kind !== 'user_roles' || !t.length || t.includes('both') || (t.includes('triage') && t.includes('remediation'))) return '';
+    return `<span class="gv-why">${esc(t[0] === 'triage' ? 'AI Triage only' : 'AI Remediation only')}</span>`;
+  };
   const what = (r) => (r.kind === 'grace' ? 'Nothing removed now' : KIND_LABEL[r.kind] ?? r.what);
   const because = (r) => r.because.map((b) => b.label).join(', ');
   const cols = [
     { id: 'who', label: 'Applies to', fixed: true, sort: (r) => r.label, cell: (r) => td(whoHtml(r.label || r.targetId, r.targetType), 'wrap gv-who-cell'), csv: (r) => r.label || r.targetId, report: (r) => esc(r.label || r.targetId) },
-    { id: 'what', label: 'What', sort: what, cell: (r) => td(`<span>${esc(what(r))}</span>${r.kind === 'user_roles' && r.partial?.length ? `<span class="gv-why" translate="no">${esc(r.partial.join('; '))}</span>` : ''}`, 'wrap'), csv: what, report: (r) => esc(what(r)) },
+    { id: 'what', label: 'What', sort: what, cell: (r) => td(`<span>${esc(what(r))}</span>${takesLine(r)}${r.taken?.length ? `<span class="gv-why"><span>${esc('Taken away:')}</span> <span translate="no">${esc(r.taken.join(', '))}</span></span>` : ''}${r.kind === 'user_roles' && r.partial?.length ? `<span class="gv-why" translate="no">${esc(r.partial.join('; '))}</span>` : ''}`, 'wrap'), csv: (r) => [what(r), ...(r.taken?.length ? [`taken away: ${r.taken.join(', ')}`] : [])].join(' · '), report: (r) => esc(what(r)) },
     { id: 'because', label: 'Because of', sort: because, cell: (r) => `<td class="wrap"><span translate="no">${esc(because(r))}</span>${r.usedLine ? `<span class="gv-why" translate="no">${esc(r.usedLine)}</span>` : ''}</td>`, csv: because, report: (r) => esc(because(r)) },
     { id: 'since', label: 'Since', sort: { value: (r) => Date.parse(r.since ?? '') || 0, text: (r) => when(r.since) }, cell: (r) => td(r.kind === 'grace' ? `<span>${esc('Restored')}</span> ${timeHtml(when(r.since))}` : timeHtml(when(r.since))), csv: (r) => r.since ?? '', report: (r) => esc(when(r.since)) },
     { id: 'restore', label: 'Restore', title: 'Exact: back to what it was before. Default: Checkmarx One\'s default.', sort: (r) => (r.restoreMode === 'default' ? 'Default' : r.kind === 'grace' ? '' : 'Exact'), cell: (r) => td(r.kind === 'grace' ? '<span class="hint">—</span>' : esc(r.restoreMode === 'default' ? 'Default' : 'Exact')), csv: (r) => r.restoreMode ?? '', report: (r) => esc(r.restoreMode ?? '') },
@@ -1153,6 +1162,7 @@ export function initGovern({ api, $, toast, showError, setStatus, fmtDateTime, t
       <p class="status warn gv-pool-warn" id="gv-pool-warn" hidden></p>
       <h3>${esc('At the limit')}</h3>
       <div class="field">${seg('mode', [['monitor', 'Monitor'], ['enforce', 'Enforce']], b.mode, { disabled: (v) => v === 'enforce' && !canEnforce && b.mode !== 'enforce' })}<p class="hint gv-mode-hint" id="gv-mode-hint"></p></div>
+      <div class="field" id="gv-takes"${b.entityType === 'user' ? '' : ' hidden'}><span>${esc('Takes away')}</span>${seg('takesAway', [['both', 'AI Triage and AI Remediation'], ['triage', 'AI Triage only'], ['remediation', 'AI Remediation only']], b.takesAway ?? 'both')}<p class="hint">${esc('Checkmarx One reports a person\'s credits as one total, not by action, so you choose what the budget stops. Used where Checkmarx One has its AI access control; otherwise the AI views are taken away.')}</p></div>
       <div class="toggle-list">
         ${sw('active', 'Active', 'Off: paused, nothing is counted against it or restricted', b.active)}
         ${sw('includeMembers', 'Count group members\' usage', 'Groups only: each member\'s usage counts towards the group', b.includeMembers)}
@@ -1195,6 +1205,10 @@ export function initGovern({ api, $, toast, showError, setStatus, fmtDateTime, t
   function wireBudgetForm(root, b, { edit, may }) {
     const form = root.querySelector('#gv-budget-form');
     const chosen = { entityType: b.entityType, entityId: b.entityId, entityLabel: b.entityLabel };
+    // What a budget takes away: a person's only (projects and applications have Auto Triage and PR remediation).
+    form.addEventListener('change', (event) => {
+      if (event.target.name === 'entityType') root.querySelector('#gv-takes').hidden = event.target.value !== 'user';
+    });
     const val = (name) => form.elements[name];
     const update = () => {
       const period = form.querySelector('input[name="period"]:checked')?.value ?? 'monthly';
@@ -1260,6 +1274,7 @@ export function initGovern({ api, $, toast, showError, setStatus, fmtDateTime, t
         includeSubgroups: val('includeSubgroups').checked,
         countExisting: val('countExisting').checked,
         holdUntilReleased: val('holdUntilReleased').checked,
+        takesAway: form.querySelector('input[name="takesAway"]:checked')?.value ?? 'both',
         exempt: val('exempt').checked,
         exemptReason: val('exemptReason').value,
         notes: val('notes').value,
@@ -2009,12 +2024,49 @@ export function initGovern({ api, $, toast, showError, setStatus, fmtDateTime, t
     // AI roles: the three defaults and view-scans, then any other this tenant named.
     const roles = [...new Set([...DEFAULT_AI_ROLES, 'view-scans', ...s.aiRoles])];
     $('gv-set-roles').innerHTML = roles.map((r) => `<label class="check"><input type="checkbox" name="aiRole" value="${esc(r)}"${s.aiRoles.includes(r) ? ' checked' : ''} /> <span class="gv-mono" translate="no">${esc(r)}</span></label>`).join('');
+    // Checkmarx One's AI access control: how Enforce stops AI spend, and the roles it takes for each action.
+    set('aiControl', s.aiControl ?? 'follow');
+    const roleBoxes = (id, name, defaults, chosen) => {
+      $(id).innerHTML = [...new Set([...defaults, ...(chosen ?? defaults)])].map((r) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(r)}"${(chosen ?? defaults).includes(r) ? ' checked' : ''} /> <span class="gv-mono" translate="no">${esc(r)}</span></label>`).join('');
+    };
+    roleBoxes('gv-set-triage', 'triageRole', DEFAULT_TRIAGE_ROLES, s.triageRoles);
+    roleBoxes('gv-set-remediation', 'remediationRole', DEFAULT_REMEDIATION_ROLES, s.remediationRoles);
+    renderAiControl();
     aiGroups = [...s.aiOnlyGroups];
     renderGroupChips();
     viewScansWarn();
     const last = S.runs?.items?.[0];
     $('gv-set-last').innerHTML = last ? `<span>${esc('Last:')}</span> <time translate="no">${esc(when(last.startedAt))}</time>${last.finishedAt ? ` · <span translate="no">${esc(`${Math.max(0, Math.round((Date.parse(last.finishedAt) - Date.parse(last.startedAt)) / 1000))} s`)}</span>` : ''} · <span>${esc(last.status === 'success' ? 'complete' : last.status === 'partial' ? 'partly read' : last.status === 'running' ? 'running' : 'failed')}</span>${S.settings.nextRunAt ? ` · <span>${esc(`next ${inLabel(S.settings.nextRunAt)}`)}</span>` : ''}` : esc('No cycle has run yet.');
     renderPermissions();
+  }
+  /** Whether this tenant has Checkmarx One's AI access control, and which lists Enforce uses now (the others dimmed). */
+  function renderAiControl() {
+    const ctl = S.settings?.aiControl ?? { on: null };
+    const mode = $('gv-set-form').querySelector('input[name="aiControl"]:checked')?.value ?? 'follow';
+    const line = $('gv-set-aictl');
+    line.className = `gv-aictl ${ctl.on === true ? 'on' : ctl.on === false ? 'off' : ''}`;
+    line.innerHTML = ctl.on === true
+      ? `<strong>${esc("Checkmarx One's AI access control is on for this tenant.")}</strong> ${esc('Its AI Triage and AI Remediation permissions exist, so Govern can stop AI spend without hiding Risk Orchestration.')}${ctl.checkedAt ? ` <span class="hint">${esc(`Checked ${ago(ctl.checkedAt)}.`)}</span>` : ''}`
+      : ctl.on === false
+        ? `<strong>${esc("Checkmarx One's AI access control is not on for this tenant yet.")}</strong> ${esc('Following Checkmarx One, Govern takes away the AI views, as before, and switches by itself when it is turned on.')}${ctl.checkedAt ? ` <span class="hint">${esc(`Checked ${ago(ctl.checkedAt)}.`)}</span>` : ''}`
+        : esc('Whether this tenant has Checkmarx One\'s AI access control is told at the next cycle (it needs the IAM address).');
+    const permissions = mode === 'permissions' || (mode === 'follow' && ctl.on === true);
+    for (const id of ['gv-set-triage', 'gv-set-remediation']) $(id).closest('.field').classList.toggle('is-off', !permissions);
+    $('gv-set-roles').closest('.field').classList.toggle('is-off', permissions);
+  }
+  $('gv-set-form').addEventListener('change', (event) => {
+    if (event.target.name === 'aiControl') renderAiControl();
+  });
+  for (const input of document.querySelectorAll('[data-gv-add-to]')) {
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      const v = event.target.value.trim();
+      const box = $(event.target.dataset.gvAddTo);
+      const name = box.id === 'gv-set-triage' ? 'triageRole' : 'remediationRole';
+      if (v && !box.querySelector(`input[value="${CSS.escape(v)}"]`)) box.insertAdjacentHTML('beforeend', `<label class="check"><input type="checkbox" name="${name}" value="${esc(v)}" checked /> <span class="gv-mono" translate="no">${esc(v)}</span></label>`);
+      event.target.value = '';
+    });
   }
   let aiGroups = [];
   const groupLabels = new Map();
@@ -2072,6 +2124,9 @@ export function initGovern({ api, $, toast, showError, setStatus, fmtDateTime, t
       graceGrowBy: form.elements.graceGrowBy.value,
       prDisableUnreadable: form.elements.prDisableUnreadable.checked,
       aiRoles: roles,
+      aiControl: form.querySelector('input[name="aiControl"]:checked')?.value ?? 'follow',
+      triageRoles: [...form.querySelectorAll('input[name="triageRole"]:checked')].map((x) => x.value),
+      remediationRoles: [...form.querySelectorAll('input[name="remediationRole"]:checked')].map((x) => x.value),
       aiOnlyGroups: aiGroups,
       ...(confirmViewScans ? { confirmViewScans: true } : {}),
       ...Object.fromEntries(['pageSize', 'orgRefreshMinutes', 'driftEveryCycles', 'maxTargetsDefault', 'requestExpiryDays', 'staleAfterCycles'].map((k) => [k, Number(form.elements[k].value)])),

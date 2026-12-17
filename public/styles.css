@@ -4581,6 +4581,18 @@ button.gv-sugg:hover:not(:disabled) { border-color: var(--accent); }
 .gv-grid3 .field { display: grid; gap: 6px; align-content: start; }
 .gv-span2 { grid-column: span 2; }
 .gv-checks { display: grid; gap: 6px; margin: 2px 0 6px; }
+/* Govern → What Enforce takes away: Checkmarx One's AI access control (CX-3066). */
+.gv-aictl { margin: 0 0 12px; padding: 8px 11px; border-radius: var(--radius-sm); font-size: 13px; border: 1px solid var(--border); background: var(--surface-2, var(--surface)); }
+.gv-aictl.on { border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: color-mix(in srgb, var(--ok) 8%, var(--surface)); }
+.gv-aictl.off { border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: color-mix(in srgb, var(--warn) 7%, var(--surface)); }
+.gv-aictl:empty { display: none; }
+.gv-radios { display: grid; gap: 6px; }
+.gv-radio { display: flex; gap: 8px; align-items: flex-start; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; }
+.gv-radio:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.gv-radio input { margin-top: 3px; }
+.gv-radio small { display: block; color: var(--muted); font-size: 12px; }
+.gv-ai-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 14px; }
+.gv-ai-lists .field.is-off { opacity: .62; }
 .gv-add-role { max-width: 320px; }
 .gv-warn-line { margin: 6px 0 0; font-weight: 600; }
 .gv-chip-list { display: contents; }
@@ -4886,3 +4898,7 @@ td .vm-sev { display: inline-flex; width: 70px; vertical-align: middle; margin: 
 .vm-steps li.now .vm-step-n { background: var(--accent); color: #fff; animation: vm-pulse 1.6s ease-in-out infinite; }
 @keyframes vm-pulse { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .vm-steps li.now .vm-step-n { animation: none; } .vm-status-bar i { transition: none; } }
+/* Settings → Checkmarx One: what the server's key may do with AI Triage and AI Remediation (CX-3066). */
+.cx-ai-access { margin: 12px 0 4px; padding-top: 10px; border-top: 1px solid var(--border); }
+.cx-ai-access h3 { font-size: 13.5px; margin: 0 0 6px; }
+.cx-ai-access .v code { font-size: 12px; }

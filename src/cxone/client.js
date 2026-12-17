@@ -90,9 +90,10 @@ export class CxClient {
         email,
         name: claims.name || [claims.given_name, claims.family_name].filter(Boolean).join(' '),
         clientId: claims.azp || '',
+        subject: claims.sub || '', // the key's user in Checkmarx One's IAM (its roles: Govern's AI access check)
       };
     } catch {
-      return { user: '', email: '', name: '', clientId: '' };
+      return { user: '', email: '', name: '', clientId: '', subject: '' };
     }
   }
 

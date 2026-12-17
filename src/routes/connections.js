@@ -17,6 +17,7 @@ import { describeCxone, describeSmtp } from '../connection-guard.js';
 import { ENV_SETTINGS, isSecretVariable, parseEnvText, settingsFromEnv } from '../env-import.js';
 import { numberedVariable } from '../scm/instances.js';
 import { SYSTEM_ACTOR } from './shared.js';
+import { CxOps } from '../govern/enforce.js';
 
 /**
  * @param {import('express').Express} app
@@ -315,6 +316,42 @@ export function registerConnectionRoutes(app, d) {
   app.get('/api/settings/connections', requirePermission('settings.view', 'integration.cxone', 'integration.smtp'), (req, res) => {
     res.json(connectionStatus());
   });
+
+  /**
+   * Checkmarx One's AI access control (CX-3066) and what this server's API key may do with it: whether the tenant has
+   * it (a create-ai-triage role on ast-app), and whether the key's own user holds create-ai-triage and
+   * create-ai-remediation, and through which of its roles. Read-only; kept 5 minutes per tenant.
+   */
+  const aiAccessSeen = new Map();
+  app.get('/api/settings/connections/ai-access', requirePermission('integration.cxone'), asyncRoute(async (req, res) => {
+    const tenantId = tenancy.current().id;
+    const cached = aiAccessSeen.get(tenantId);
+    if (cached && Date.now() - cached.at < 5 * 60_000 && req.query.fresh !== '1') return res.json(cached.data);
+    const session = await resolveAutomationSession();
+    const data = { connected: Boolean(session), on: null, triage: null, remediation: null, triageVia: [], remediationVia: [], error: '' };
+    if (session) {
+      try {
+        const ops = new CxOps(session.client, session.connection ?? {});
+        data.on = await ops.aiAccessControl();
+        const who = await session.client.identity();
+        if (data.on && who.subject) {
+          const { effective, direct } = await ops.userRoles(who.subject);
+          data.triage = effective.includes('create-ai-triage');
+          data.remediation = effective.includes('create-ai-remediation');
+          // Through which of the key's own roles (a role that is it, or includes it); else a group grants it.
+          for (const role of direct) {
+            const inside = role.name.startsWith('create-ai-') ? [role.name] : await ops.roleIncludes(role.name);
+            if (inside.includes('create-ai-triage')) data.triageVia.push(role.name);
+            if (inside.includes('create-ai-remediation')) data.remediationVia.push(role.name);
+          }
+        }
+      } catch (error) {
+        data.error = String(error.message ?? error).slice(0, 200);
+      }
+    }
+    aiAccessSeen.set(tenantId, { at: Date.now(), data });
+    res.json(data);
+  }));
 
   /** Check changed connection settings now; `rollback` puts back the last known good ones that fail (on leaving Settings). */
   app.post(

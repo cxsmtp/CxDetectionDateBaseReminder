@@ -1439,6 +1439,7 @@
                 reports, and automatic reminders all use it. Only an Admin can change it.
               </p>
               <div class="kv" id="connection-details"></div>
+              <div class="cx-ai-access" id="connection-ai" hidden></div>
               <div class="guard-line" id="integration-guard" hidden></div>
               <form id="integration-form" class="integration-form" autocomplete="off">
                 <label class="field">
@@ -3278,11 +3279,31 @@ BITBUCKET_TOKEN_2=…  BITBUCKET_URL_2=https://bitbucket.acme.com</pre>
                 </section>
                 <section class="panel">
                   <div class="panel-head"><h2>What Enforce takes away</h2></div>
-                  <div class="field"><span>AI roles to remove from a person</span>
-                    <div class="gv-checks" id="gv-set-roles"></div>
-                    <input type="text" id="gv-set-add-role" class="gv-add-role" maxlength="100" placeholder="Add another role (Enter)" aria-label="Add another role" />
-                    <p class="status warn gv-warn-line" id="gv-set-viewscans" hidden>view-scans also stops the person seeing scans at all. Only tick it if the teams agreed.</p>
+                  <p class="gv-aictl" id="gv-set-aictl" role="status"></p>
+                  <div class="field"><span>How Enforce stops a person's AI spend</span>
+                    <div class="gv-radios">
+                      <label class="gv-radio"><input type="radio" name="aiControl" value="follow" /> <span><strong>Follow Checkmarx One</strong> (recommended)<small>Take away the AI permissions where Checkmarx One has them; on a tenant without them yet, the AI views. Switches by itself when Checkmarx One turns its access control on.</small></span></label>
+                      <label class="gv-radio"><input type="radio" name="aiControl" value="permissions" /> <span><strong>AI permissions only</strong><small>Take away starting AI Triage and AI Remediation. The person keeps seeing findings and Risk Orchestration.</small></span></label>
+                      <label class="gv-radio"><input type="radio" name="aiControl" value="views" /> <span><strong>AI views only</strong> (as before)<small>Take away the Risk Orchestration views. Stops AI spend on any tenant, but the person no longer sees Risk Orchestration at all.</small></span></label>
+                    </div>
                   </div>
+                  <div class="gv-ai-lists">
+                    <div class="field"><span>AI Triage: roles to remove</span>
+                      <div class="gv-checks" id="gv-set-triage"></div>
+                      <input type="text" class="gv-add-role" data-gv-add-to="gv-set-triage" maxlength="100" placeholder="Add another role (Enter)" aria-label="Add another AI Triage role" />
+                    </div>
+                    <div class="field"><span>AI Remediation: roles to remove</span>
+                      <div class="gv-checks" id="gv-set-remediation"></div>
+                      <input type="text" class="gv-add-role" data-gv-add-to="gv-set-remediation" maxlength="100" placeholder="Add another role (Enter)" aria-label="Add another AI Remediation role" />
+                    </div>
+                    <div class="field"><span>AI views <small>(on a tenant without Checkmarx One's AI access control)</small></span>
+                      <div class="gv-checks" id="gv-set-roles"></div>
+                      <input type="text" id="gv-set-add-role" class="gv-add-role" maxlength="100" placeholder="Add another role (Enter)" aria-label="Add another role" />
+                      <p class="status warn gv-warn-line" id="gv-set-viewscans" hidden>view-scans also stops the person seeing scans at all. Only tick it if the teams agreed.</p>
+                    </div>
+                  </div>
+                  <p class="hint"><strong>Admins:</strong> Checkmarx One's <code>ast-admin</code> role includes both AI permissions. Govern never takes <code>ast-admin</code> away, so a person whose AI access comes from it is partly restricted, with the reason. Keep Admins on Monitor, or give them AI through <code>triage-with-ai</code> and <code>remediate-with-ai</code> instead.</p>
+                  <p class="hint"><strong>Granted on an application or a project:</strong> Checkmarx One can grant the AI permissions for one application or project. Govern reads tenant-wide grants only: a person with such a grant keeps it.</p>
                   <div class="field" id="gv-set-groups"><span>AI-only groups <small>(Govern may remove a person from them)</small></span>
                     <div class="chip-input"><span class="gv-chip-list" id="gv-set-groups-chips"></span><input type="search" data-gv-pick-q autocomplete="off" role="combobox" aria-expanded="true" aria-controls="gv-set-groups-list" placeholder="Add a group" aria-label="Add a group" /></div>
                     <div class="gv-pick" role="listbox" id="gv-set-groups-list" data-gv-pick-list hidden></div>

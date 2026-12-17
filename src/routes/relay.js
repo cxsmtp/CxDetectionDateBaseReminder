@@ -11,6 +11,7 @@
  * The body size limit, the CORS answer and the admission control for /api/relay are middleware, in
  * src/server.js, in front of these.
  */
+import { aiRefusal } from '../ai-refusal.js';
 import { config } from '../config.js';
 import { PACKAGE_VERSION } from '../version.js';
 import { createRiskSource, normalizeRisk } from '../cxone/risks.js';
@@ -287,7 +288,7 @@ export function registerRelayRoutes(app, d) {
             touchProject(projectId);
             results.push({ alternateIds, ok: true, published });
           } catch (error) {
-            results.push({ alternateIds, ok: false, status: error.status ?? 0, error: relayError(error) });
+            results.push({ alternateIds, ok: false, status: error.status ?? 0, error: aiRefusal(error, 'triage', { audience: 'report' }) ?? relayError(error) });
             auditCredit({
               ...base, outcome: 'failed', reason: error.message,
               upstream: { call: 'POST /api/ai-triage/triage', status: error.status ?? 0, error: String(error.body || error.message).slice(0, 500), ms: Date.now() - started },
@@ -694,9 +695,7 @@ export function registerRelayRoutes(app, d) {
           res.status(error.status && error.status >= 400 ? error.status : 502).json({
             error: error.status === 402
               ? 'Checkmarx One has no credits left for AI Remediation.'
-              : error.status === 403
-                ? "The CxMissionZero server's Checkmarx One account is not allowed to run AI Remediation."
-                : `AI Remediation could not start: ${relayError(error)}`,
+              : aiRefusal(error, 'remediation', { audience: 'report' }) ?? `AI Remediation could not start: ${relayError(error)}`,
           });
         } finally {
           reservation.release();

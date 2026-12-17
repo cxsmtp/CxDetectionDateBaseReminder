@@ -680,6 +680,40 @@ export async function loadIntegration() {
   if (set) addresses.open = true;
   $('integration-remove').hidden = !info.keyStored;
   $('integration-key').placeholder = state.me?.via === 'cxone' ? 'Blank: use the key you signed in with' : 'Paste the API key for this server';
+  if (info.connected) loadAiAccess();
+  else $('connection-ai').hidden = true;
+}
+
+/**
+ * Checkmarx One's AI access control (CX-3066) and what this server's key may do: MissionZero's own "Triage with AI"
+ * and remediation go through it, so a key without create-ai-triage or create-ai-remediation is said here.
+ */
+async function loadAiAccess() {
+  const box = $('connection-ai');
+  let a;
+  try {
+    a = await api('/api/settings/connections/ai-access', { quiet: true });
+  } catch {
+    box.hidden = true;
+    return;
+  }
+  if (!a.connected || (a.on === null && !a.error)) {
+    box.hidden = true;
+    return;
+  }
+  const badge = (ok, yes = 'Yes', no = 'No') => `<span class="badge ${ok ? 'ok' : 'bad'}">${escapeHtml(ok ? yes : no)}</span>`;
+  const via = (list) => (list.length ? ` <span class="hint">${escapeHtml('through')}</span> <code translate="no">${escapeHtml(list.join(', '))}</code>` : ` <span class="hint">${escapeHtml('through a group')}</span>`);
+  const rows = [];
+  if (a.error) rows.push(`<p class="status warn">${escapeHtml('Could not read the AI permissions from Checkmarx One:')} <span translate="no">${escapeHtml(a.error)}</span></p>`);
+  else if (a.on === false) rows.push(`<p class="hint">${escapeHtml("Checkmarx One's AI access control is not on for this tenant yet: starting AI Triage and AI Remediation needs no permission of its own.")}</p>`);
+  else {
+    rows.push(`<div><span class="k">${escapeHtml("Checkmarx One's AI access control")}</span><span class="v">${badge(true, 'On')}</span></div>`);
+    rows.push(`<div><span class="k">${escapeHtml('This key may start AI Triage')}</span><span class="v">${badge(a.triage)}${a.triage ? via(a.triageVia) : ` ${escapeHtml('Reports and credit rules cannot start AI Triage. Give the key\'s user')} <code translate="no">triage-with-ai</code>.`}</span></div>`);
+    rows.push(`<div><span class="k">${escapeHtml('This key may start AI Remediation')}</span><span class="v">${badge(a.remediation)}${a.remediation ? via(a.remediationVia) : ` ${escapeHtml('Reports, credit rules and Fusion cannot start AI Remediation. Give the key\'s user')} <code translate="no">remediate-with-ai</code>.`}</span></div>`);
+    rows.push(`<p class="hint">${escapeHtml("Checkmarx One's on-demand settings can still refuse an action: by default the main branch only; Critical, High and Medium; and remediation only for Confirmed findings. MissionZero then says which setting stopped it.")}</p>`);
+  }
+  box.innerHTML = `<h3>${escapeHtml('AI Triage and AI Remediation')}</h3><div class="kv">${rows.filter((r) => r.startsWith('<div')).join('')}</div>${rows.filter((r) => !r.startsWith('<div')).join('')}`;
+  box.hidden = false;
 }
 
 export function wireServerConnections() {
