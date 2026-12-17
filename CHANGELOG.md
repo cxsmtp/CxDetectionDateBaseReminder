@@ -123,7 +123,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
 
-## MZ-01.01.36 — 2026-12-17 18:21 UTC · [#160](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/160)
+## MZ-01.01.36 — 2026-12-17 21:30 UTC · [#160](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/160)
 
 - **Report a vulnerability through a link.** SECURITY.md now links GitHub's private vulnerability reporting and says when a report is acknowledged (5 working days), confirmed (14 days) and fixed (at most 90 days); Scorecard's Security-Policy check had given the policy 4 of 10 without them.
 - **MZ-01.01.35's review is on the tenant.** Main's first scan after that release lists 1,370 results; the 1,366 judged not exploitable are marked so in Checkmarx One, each with its reason, and the 4 real ones are gone.
