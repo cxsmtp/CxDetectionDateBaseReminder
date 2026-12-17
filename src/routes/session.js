@@ -499,7 +499,8 @@ export function registerSessionRoutes(app, d) {
     if (user) res.locals.activityUser = user;
     // (Listed only so many a minute, in the audit log and in the server log: nobody has signed in here.)
     if (refusalListed(`address ${clientIp(req)}`, Date.now(), 'signIn')) {
-      console.warn(`! [single sign-on] Not signed in (${code}): ${logSafe(why)}.`);
+      // The reason without any email address in it: the audit log (Admins only) keeps the address.
+      console.warn(`! [single sign-on] Not signed in (${code}): ${logSafe(why).replace(/[^\s@]+@[^\s@]+/g, '(the address is in the audit log)')}.`);
       auditAccess(req, 'refused', `Single sign-on refused${user ? ` for ${user.email}` : ''}: ${why}.`, user);
     }
     res.redirect(`/#sso=${code}`);

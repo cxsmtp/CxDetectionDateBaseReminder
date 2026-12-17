@@ -9,11 +9,12 @@
 
 # Both stages start from plain Alpine and add Alpine's own Node.js packages, so
 # no image carries the npm that official node images bundle (and its CVEs).
-# Packages are pinned to their major line on this Alpine branch: fixes still
+# The base image is pinned by digest (Dependabot proposes each new build), and
+# packages to their major line on this Alpine branch: fixes still
 # arrive with each rebuild, a new major never does by surprise.
 
 # ---- Dependencies: installed with npm here, and only node_modules moves on ----
-FROM docker.io/library/alpine:3.25 AS deps
+FROM docker.io/library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS deps
 
 # Building behind a company proxy that inspects TLS? Pass its CA certificate:
 #   docker build --secret id=ca,src=company-ca.pem -t mission-zero .
@@ -44,7 +45,7 @@ FROM scratch AS integrity-out
 COPY --from=integrity /app/integrity.json /
 
 # ---- Runtime: Node.js without a package manager, runs as `node` (uid 1000) ----
-FROM docker.io/library/alpine:3.25
+FROM docker.io/library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # git: the Beta "code authors" feature reads repository history.
 # tini: reaps git's child processes and passes stop signals on.

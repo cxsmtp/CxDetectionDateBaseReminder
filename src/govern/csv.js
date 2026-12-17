@@ -15,7 +15,7 @@
  */
 import { ENTITY_TYPES, MODES, PERIODS, cleanBudget, cleanId, cleanText, entityKey, fail, hashOf } from './store.js';
 
-export const COLUMNS = ['budget_id', 'version', 'entity_type', 'entity_id', 'entity_label', 'amount', 'period', 'custom_start', 'custom_end', 'warn_pct', 'mode', 'active', 'include_members', 'include_subgroups', 'count_existing', 'hold_until_released', 'max_targets', 'exempt', 'exempt_reason', 'notes', 'delete'];
+export const COLUMNS = ['budget_id', 'version', 'entity_type', 'entity_id', 'entity_label', 'amount', 'period', 'custom_start', 'custom_end', 'warn_pct', 'mode', 'active', 'include_members', 'include_subgroups', 'count_existing', 'hold_until_released', 'max_targets', 'takes_away', 'exempt', 'exempt_reason', 'notes', 'delete'];
 export const CONTEXT = ['used', 'period_key', 'status'];
 const KNOWN = new Set([...COLUMNS, ...CONTEXT]);
 export const MAX_BYTES = 1024 * 1024;
@@ -47,7 +47,7 @@ export function exportCsv(budgets, exemptions, context = () => ({})) {
     const c = context(b) ?? {};
     const row = [
       cell(b.id), cell(b.version, { string: false }), cell(b.entityType), cell(b.entityId), cell(b.entityLabel), cell(b.amount, { string: false }), cell(b.period), cell(day(b.customStart)), cell(day(b.customEnd)),
-      cell(b.warnPct, { string: false }), cell(b.mode), bool(b.active), bool(b.includeMembers), bool(b.includeSubgroups), bool(b.countExisting), bool(b.holdUntilReleased), cell(b.maxTargets, { string: false }),
+      cell(b.warnPct, { string: false }), cell(b.mode), bool(b.active), bool(b.includeMembers), bool(b.includeSubgroups), bool(b.countExisting), bool(b.holdUntilReleased), cell(b.maxTargets, { string: false }), cell(b.takesAway ?? 'both'),
       bool(Boolean(ex)), cell(ex?.reason ?? ''), cell(b.notes), 'false',
       cell(c.used ?? '', { string: false }), cell(c.periodKey ?? ''), cell(c.status ?? ''),
     ];
@@ -123,8 +123,8 @@ function parseBool(v, column) {
 }
 
 /** Fields a budget is compared on in a diff. */
-const FIELDS = ['amount', 'period', 'customStart', 'customEnd', 'warnPct', 'mode', 'active', 'includeMembers', 'includeSubgroups', 'countExisting', 'holdUntilReleased', 'maxTargets', 'notes'];
-const COLUMN_OF = { amount: 'amount', period: 'period', customStart: 'custom_start', customEnd: 'custom_end', warnPct: 'warn_pct', mode: 'mode', active: 'active', includeMembers: 'include_members', includeSubgroups: 'include_subgroups', countExisting: 'count_existing', holdUntilReleased: 'hold_until_released', maxTargets: 'max_targets', notes: 'notes' };
+const FIELDS = ['amount', 'period', 'customStart', 'customEnd', 'warnPct', 'mode', 'active', 'includeMembers', 'includeSubgroups', 'countExisting', 'holdUntilReleased', 'maxTargets', 'takesAway', 'notes'];
+const COLUMN_OF = { amount: 'amount', period: 'period', customStart: 'custom_start', customEnd: 'custom_end', warnPct: 'warn_pct', mode: 'mode', active: 'active', includeMembers: 'include_members', includeSubgroups: 'include_subgroups', countExisting: 'count_existing', holdUntilReleased: 'hold_until_released', maxTargets: 'max_targets', takesAway: 'takes_away', notes: 'notes' };
 const CLEARABLE = new Set(['notes', 'custom_end', 'exempt_reason']);
 
 /**
@@ -198,7 +198,8 @@ export function validateCsv(csvText, { budgets, exemptions, entityExists = () =>
         } else if (f === 'mode') {
           if (!MODES.includes(v.trim().toLowerCase())) throw new Error('mode is monitor or enforce');
           input.mode = v.trim().toLowerCase();
-        } else if (f === 'notes') input.notes = v;
+        } else if (f === 'takesAway') input.takesAway = v.trim().toLowerCase();
+        else if (f === 'notes') input.notes = v;
         else input[f] = unguard(v).trim();
       }
       const label = str('entity_label');

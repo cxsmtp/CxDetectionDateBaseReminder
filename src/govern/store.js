@@ -31,6 +31,17 @@ export const SEVERITIES = ['info', 'warning', 'error', 'critical'];
 export const CYCLE_MINUTES = [0, 2, 5, 15, 60];
 /** The roles a breached user loses by default: Checkmarx One's AI views. view-scans is opt-in (it removes ordinary scan viewing too). */
 export const DEFAULT_AI_ROLES = ['view-risk-management', 'view-risk-management-dashboard', 'view-risk-management-tab'];
+/**
+ * Checkmarx One's AI access control (CX-3066, version 3.73): starting AI Triage needs create-ai-triage (in the role
+ * triage-with-ai), starting AI Remediation create-ai-remediation (in remediate-with-ai). Where a tenant has them, Govern
+ * takes these away instead of the AI views, so the person keeps seeing findings and Risk Orchestration.
+ */
+export const DEFAULT_TRIAGE_ROLES = ['triage-with-ai', 'create-ai-triage'];
+export const DEFAULT_REMEDIATION_ROLES = ['remediate-with-ai', 'create-ai-remediation'];
+/** follow: the AI permissions where Checkmarx One has them, else the AI views; permissions or views: always that. */
+export const AI_CONTROL_MODES = ['follow', 'permissions', 'views'];
+/** What a budget on a person takes away (Checkmarx One reports a person's credits as one total, not by action). */
+export const TAKES_AWAY = ['both', 'triage', 'remediation'];
 export const MAX_AMOUNT = 100_000_000;
 const MAX_ID = 200;
 
@@ -144,6 +155,7 @@ export function cleanBudget(input = {}, existing = null, { actor = '', canEnforc
     includeSubgroups: false,
     countExisting: false,
     holdUntilReleased: false,
+    takesAway: 'both',
     maxTargets: 25,
     fanoutConfirmedAt: null,
     notes: '',
@@ -197,6 +209,10 @@ export function cleanBudget(input = {}, existing = null, { actor = '', canEnforc
   }
   if (has('countExisting')) b.countExisting = bool(input.countExisting, false);
   if (has('holdUntilReleased')) b.holdUntilReleased = bool(input.holdUntilReleased, false);
+  if (has('takesAway')) {
+    if (!TAKES_AWAY.includes(input.takesAway)) throw fail(400, 'A budget takes away AI Triage and AI Remediation (both), AI Triage only (triage) or AI Remediation only (remediation).');
+    b.takesAway = input.takesAway;
+  }
   if (has('maxTargets')) {
     const n = Number(input.maxTargets);
     if (!Number.isInteger(n) || n < 1 || n > 10_000) throw fail(400, 'The most targets one breach may restrict is a whole number from 1 to 10,000.');
@@ -243,6 +259,9 @@ export const DEFAULT_SETTINGS = {
   pageSize: 1000,
   orgRefreshMinutes: 30,
   aiRoles: DEFAULT_AI_ROLES,
+  aiControl: 'follow',
+  triageRoles: DEFAULT_TRIAGE_ROLES,
+  remediationRoles: DEFAULT_REMEDIATION_ROLES,
   aiOnlyGroups: [],
   prDisableUnreadable: false,
   graceGrowBy: 1,
@@ -295,6 +314,16 @@ export function cleanSettings(input = {}, current = DEFAULT_SETTINGS, { checkUrl
     const roles = [...new Set((Array.isArray(input.aiRoles) ? input.aiRoles : []).map((r) => String(r).trim()).filter(Boolean))];
     if (!roles.length || roles.length > 20 || roles.some((r) => !ROLE_NAME.test(r))) throw fail(400, 'Name 1 to 20 Checkmarx One roles (letters, digits, . _ : - and spaces).');
     s.aiRoles = roles;
+  }
+  if (has(input, 'aiControl')) {
+    if (!AI_CONTROL_MODES.includes(input.aiControl)) throw fail(400, 'How Enforce stops AI spend is follow, permissions or views.');
+    s.aiControl = input.aiControl;
+  }
+  for (const [key, label] of [['triageRoles', 'AI Triage'], ['remediationRoles', 'AI Remediation']]) {
+    if (!has(input, key)) continue;
+    const roles = [...new Set((Array.isArray(input[key]) ? input[key] : []).map((r) => String(r).trim()).filter(Boolean))];
+    if (!roles.length || roles.length > 20 || roles.some((r) => !ROLE_NAME.test(r))) throw fail(400, `Name 1 to 20 Checkmarx One roles for ${label} (letters, digits, . _ : - and spaces).`);
+    s[key] = roles;
   }
   if (has(input, 'aiOnlyGroups')) {
     const groups = [...new Set((Array.isArray(input.aiOnlyGroups) ? input.aiOnlyGroups : []).map((g) => String(g).trim()).filter(Boolean))];

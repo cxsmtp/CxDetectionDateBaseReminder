@@ -159,12 +159,18 @@ const GOV_USERS = [
   { id: 'u-sean2', username: 'scasey', email: 's.casey@acme.io', firstName: 'Sean', lastName: 'Casey', groups: [] },
   { id: 'u-champ', username: 'champ', email: 'champ@acme.io', firstName: 'Champ', lastName: 'Pion', groups: [] },
 ];
-const AI_ROLES = ['view-risk-management', 'view-risk-management-dashboard', 'view-risk-management-tab', 'view-scans'];
+// AI_TR=1: Checkmarx One's AI access control (CX-3066): roles to start AI Triage and AI Remediation, ast-admin including
+// both permissions; the key's user is u-admin (it holds ast-admin).
+const AI_TR = process.env.AI_TR === '1';
+const AI_ROLES = ['view-risk-management', 'view-risk-management-dashboard', 'view-risk-management-tab', 'view-scans', ...(AI_TR ? ['triage-with-ai', 'remediate-with-ai', 'create-ai-triage', 'create-ai-remediation'] : [])];
+const ROLE_INCLUDES = new Map(AI_TR ? [['ast-admin', ['create-ai-triage', 'create-ai-remediation', 'manage-ai-triage-and-remediation']], ['triage-with-ai', ['create-ai-triage']], ['remediate-with-ai', ['create-ai-remediation']]] : []);
+const KNOWN_ROLES = new Set([...AI_ROLES, 'ast-admin', ...ROLE_INCLUDES.keys(), ...[...ROLE_INCLUDES.values()].flat()].filter((r) => AI_TR || !r.startsWith('create-ai-')));
 const roleRef = (name) => ({ id: `role-${name}`, name });
-const govDirect = new Map([['u-admin', new Set(['view-risk-management', 'view-risk-management-dashboard', 'view-scans'])], ['u-uma', new Set(['view-risk-management'])], ['u-julian', new Set()], ['u-champ', new Set(['view-risk-management'])]]);
+const govDirect = new Map([['u-admin', new Set(['view-risk-management', 'view-risk-management-dashboard', 'view-scans', ...(AI_TR ? ['ast-admin'] : [])])], ['u-uma', new Set(['view-risk-management', ...(AI_TR ? ['triage-with-ai', 'remediate-with-ai'] : [])])], ['u-julian', new Set()], ['u-champ', new Set(['view-risk-management'])]]);
 const govMembers = new Map([['u-uma', new Set(['team-a'])], ['u-julian', new Set(['team-b'])]]);
-const govGroupRoles = new Map([['team-a', ['view-risk-management-tab']], ['team-b', ['view-risk-management']]]);
-const govEffective = (uid) => new Set([...(govDirect.get(uid) ?? []), ...[...(govMembers.get(uid) ?? [])].flatMap((g) => govGroupRoles.get(g) ?? [])]);
+const govGroupRoles = new Map([['team-a', ['view-risk-management-tab']], ['team-b', ['view-risk-management', ...(AI_TR ? ['remediate-with-ai'] : [])]]]);
+const withIncluded = (names) => new Set([...names].flatMap((n) => [n, ...(ROLE_INCLUDES.get(n) ?? [])]));
+const govEffective = (uid) => withIncluded([...(govDirect.get(uid) ?? []), ...[...(govMembers.get(uid) ?? [])].flatMap((g) => govGroupRoles.get(g) ?? [])]);
 const govAutoTriage = new Map();
 const autoTriageOf = (pid) => govAutoTriage.get(pid) ?? { scope: 'project', projectId: pid, configurations: [{ feature: 'auto_triage', enabled: true, config: { branches: ['main'], scannerTypes: ['SAST'], severityLevels: ['CRITICAL'], riskStatuses: ['NEW'] }, allowOverride: { branches: true } }, { feature: 'auto_remediation', enabled: false, config: {} }] };
 const govPr = new Map();
@@ -243,7 +249,7 @@ http.createServer((req, res) => {
         // The access token carries the identity claims of the API key (email, preferred_username), like Checkmarx One's.
         let claims = {};
         try { claims = JSON.parse(Buffer.from(new URLSearchParams(b).get('refresh_token').split('.')[1], 'base64url')); } catch {}
-        const who = { email: claims.email, preferred_username: claims.preferred_username, azp: claims.azp };
+        const who = { email: claims.email, preferred_username: claims.preferred_username, azp: claims.azp, ...(AI_TR ? { sub: 'u-admin' } : {}) };
         const token = `h.${Buffer.from(JSON.stringify(who)).toString('base64url')}.tok`;
         if (issued.size > 100_000) issued.clear();
         issued.add(token);
@@ -757,7 +763,14 @@ http.createServer((req, res) => {
         if (req.method === 'PUT' && gm[2]) { bump('iam-group-join'); set.add(gm[2]); govMembers.set(uid, set); return send(204); }
         return send(405, {});
       }
-      if ((gm = u.pathname.match(/^\/auth\/admin\/realms\/[^/]+\/groups\/([^/]+)\/role-mappings\/clients\/ast-app-uuid(\/composite)?$/))) { bump('iam-group-roles'); return send(200, (govGroupRoles.get(gm[1]) ?? []).map(roleRef)); }
+      if ((gm = u.pathname.match(/^\/auth\/admin\/realms\/[^/]+\/groups\/([^/]+)\/role-mappings\/clients\/ast-app-uuid(\/composite)?$/))) { bump('iam-group-roles'); return send(200, [...(gm[2] ? withIncluded(govGroupRoles.get(gm[1]) ?? []) : govGroupRoles.get(gm[1]) ?? [])].map(roleRef)); }
+      // A role of ast-app (does it exist: Govern's AI access control check), and the roles it includes.
+      if ((gm = u.pathname.match(/^\/auth\/admin\/realms\/[^/]+\/clients\/ast-app-uuid\/roles\/([^/]+)(\/composites)?$/))) {
+        bump('iam-role');
+        const name = decodeURIComponent(gm[1]);
+        if (!KNOWN_ROLES.has(name)) return send(404, { error: 'Could not find role' });
+        return send(200, gm[2] ? (ROLE_INCLUDES.get(name) ?? []).map(roleRef) : roleRef(name));
+      }
       // Govern: a project's AI agents configuration (Auto Triage), and its PR remediation severities.
       if ((gm = u.pathname.match(/^\/api\/ai-agents-coordinator\/projects\/([^/]+)\/configuration$/))) {
         const pid = decodeURIComponent(gm[1]);

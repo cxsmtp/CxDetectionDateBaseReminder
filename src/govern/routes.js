@@ -558,7 +558,7 @@ export function registerGovernRoutes(app, deps) {
   app.get('/api/govern/settings', ...perm('govern.settings'), (req, res) => {
     const svc = governOf();
     res.set('Cache-Control', 'no-store');
-    res.json({ settings: publicSettings(svc.store.settings), nextRunAt: svc.nextRunAt ? new Date(svc.nextRunAt).toISOString() : null });
+    res.json({ settings: publicSettings(svc.store.settings), nextRunAt: svc.nextRunAt ? new Date(svc.nextRunAt).toISOString() : null, aiControl: svc.aiControl ?? { on: null, checkedAt: null, error: '' } });
   });
 
   app.put('/api/govern/settings', ...perm('govern.settings'), asyncRoute(async (req, res) => {

@@ -109,9 +109,14 @@ export function reconcileRefs(store, desired, { leave = new Set(), reasons = new
   for (const [refKey, d] of desired) {
     const key = targetKeyOf(d.kind, d.targetId);
     const existing = store.targets.get(key);
-    if (existing?.refs?.[refKey]) continue;
+    const takesAway = d.kind === 'user_roles' ? d.takesAway ?? 'both' : undefined;
+    if (existing?.refs?.[refKey]) {
+      // The budget now takes away something else: kept on its reference (more is taken at the next pass; less, at release).
+      if (takesAway && (existing.refs[refKey].takesAway ?? 'both') !== takesAway) get(key, d).refs[refKey] = { ...existing.refs[refKey], takesAway };
+      continue;
+    }
     const t = get(key, d);
-    t.refs[refKey] = { budgetId: d.budgetId, periodKey: d.periodKey, seq: d.seq, since: at };
+    t.refs[refKey] = { budgetId: d.budgetId, periodKey: d.periodKey, seq: d.seq, since: at, ...(takesAway ? { takesAway } : {}) };
     if (d.label) t.label = d.label;
     if (d.repoId) t.repoId = d.repoId;
     if (t.state === 'released' || !ACTIVE.has(t.state)) t.state = 'pending';
@@ -188,6 +193,32 @@ export class CxOps {
     return out;
   }
 
+  /**
+   * Has this tenant Checkmarx One's AI access control (CX-3066)? Read-only: is there a create-ai-triage role on ast-app.
+   * true or false; null when it could not be told (no IAM address, or an error other than "not found").
+   */
+  async aiAccessControl() {
+    if (!this.#admin) return null;
+    const uuid = await this.clientUuid();
+    try {
+      const role = await this.#get(`${this.#admin}/clients/${encodeURIComponent(uuid)}/roles/create-ai-triage`);
+      return Boolean(role && typeof role === 'object' && role.name === 'create-ai-triage');
+    } catch (error) {
+      if (error.status === 404) return false;
+      throw error;
+    }
+  }
+
+  /** The roles a role of ast-app includes (its composites), by name; [] when it has none or cannot be read. */
+  async roleIncludes(name) {
+    const uuid = await this.clientUuid();
+    try {
+      return names(await this.#get(`${this.#admin}/clients/${encodeURIComponent(uuid)}/roles/${encodeURIComponent(name)}/composites`));
+    } catch {
+      return [];
+    }
+  }
+
   removeRoles(base, roles) {
     return this.#write('DELETE', base, roles);
   }
@@ -234,22 +265,60 @@ export class CxOps {
 // ---------------------------------------------------------------------------
 
 /**
+ * The roles a person loses for this restriction. The AI views (settings.aiRoles), or, with Checkmarx One's AI access
+ * control (CX-3066), the AI Triage and/or AI Remediation permissions the budgets holding it take away: always
+ * (aiControl permissions), never (views), or where the tenant has it (follow; settings.aiControlOn from the cycle).
+ */
+export function rolesToTake(r, settings) {
+  const mode = settings.aiControl ?? 'follow';
+  const permissions = mode === 'permissions' || (mode === 'follow' && settings.aiControlOn === true);
+  if (!permissions) return settings.aiRoles;
+  const takes = new Set(Object.values(r.refs ?? {}).map((x) => x.takesAway ?? 'both'));
+  if (!takes.size) takes.add('both');
+  const out = [];
+  if (takes.has('both') || takes.has('triage')) out.push(...(settings.triageRoles ?? []));
+  if (takes.has('both') || takes.has('remediation')) out.push(...(settings.remediationRoles ?? []));
+  return [...new Set(out)];
+}
+
+/**
+ * Why roles a person holds cannot be taken away, when no group grants them: which of their own roles includes them
+ * (ast-admin includes both AI permissions; Govern never takes a role that is not on its list).
+ */
+async function compositeReasons(ops, direct, roles, still) {
+  const out = [];
+  const left = new Set(still);
+  for (const d of direct) {
+    if (roles.includes(d.name) || !left.size) continue;
+    const inside = (await ops.roleIncludes(d.name)).filter((n) => left.has(n));
+    if (!inside.length) continue;
+    inside.forEach((n) => left.delete(n));
+    out.push(`${d.name} includes ${inside.join(', ')}: Govern does not take ${d.name} away`);
+  }
+  if (left.size) out.push(`A composite role grants ${[...left].join(', ')}`);
+  return out;
+}
+
+/**
  * Restrict one target (write-ahead, write, verify). Returns { state, note, partial[] }; throws on a Checkmarx One
  * error (the caller records 'failed').
  */
 async function applyTarget(ops, store, r, settings) {
-  const aiRoles = settings.aiRoles;
   if (r.kind === 'user_roles') {
+    const roles = rolesToTake(r, settings);
     const { effective, direct, base } = await ops.userRoles(r.targetId);
-    let pre = r.preState;
-    if (!pre) {
-      const directAi = direct.filter((x) => aiRoles.includes(x.name));
-      const effAi = effective.filter((n) => aiRoles.includes(n));
+    const before = r.preState;
+    // Taken once, put back exactly at release. A budget that now takes away more adds to what was taken.
+    const known = before ? before.roles ?? settings.aiRoles : [];
+    let pre = before;
+    if (!before || roles.some((n) => !known.includes(n))) {
+      const directAi = direct.filter((x) => roles.includes(x.name));
+      const effAi = effective.filter((n) => roles.includes(n));
       const remaining = effAi.filter((n) => !directAi.some((d) => d.name === n));
       const groupsLeft = [];
       const partial = [];
       if (remaining.length) {
-        const sources = await ops.groupSources(r.targetId, aiRoles);
+        const sources = await ops.groupSources(r.targetId, roles);
         const covered = new Set();
         for (const g of sources) {
           g.roles.forEach((n) => covered.add(n));
@@ -257,15 +326,23 @@ async function applyTarget(ops, store, r, settings) {
           else partial.push(`Group ${g.path} grants ${g.roles.join(', ')}`);
         }
         const still = remaining.filter((n) => !covered.has(n));
-        if (still.length) partial.push(`A composite role grants ${still.join(', ')}`);
+        if (still.length) partial.push(...(await compositeReasons(ops, direct, roles, still)));
       }
-      pre = { directRemoved: directAi, groupsLeft, explained: partial, rolesBefore: effAi };
+      const union = (a, b, key = (x) => x) => [...new Map([...a, ...b].map((x) => [key(x), x])).values()];
+      pre = {
+        roles: union(known, roles),
+        directRemoved: union(before?.directRemoved ?? [], directAi, (x) => x.name),
+        groupsLeft: union(before?.groupsLeft ?? [], groupsLeft, (x) => x.id),
+        explained: partial,
+        rolesBefore: union(before?.rolesBefore ?? [], effAi),
+      };
     }
     store.put({ ...r, state: 'writing', preState: pre, attempts: (r.attempts ?? 0) + 1 });
-    if (pre.directRemoved.length) await ops.removeRoles(base, pre.directRemoved);
+    const removeNow = pre.directRemoved.filter((x) => direct.some((d) => d.name === x.name));
+    if (removeNow.length) await ops.removeRoles(base, removeNow);
     for (const g of pre.groupsLeft) await ops.leaveGroup(r.targetId, g.id);
     const after = await ops.userRoles(r.targetId);
-    const left = after.effective.filter((n) => aiRoles.includes(n));
+    const left = after.effective.filter((n) => roles.includes(n));
     return { state: left.length ? 'partial' : 'applied', preState: pre, partial: left.length ? [...pre.explained, `Still holds ${left.join(', ')}`] : [], note: pre.rolesBefore.length ? '' : 'The user held none of the AI roles.' };
   }
   if (r.kind === 'auto_triage') {
@@ -329,7 +406,7 @@ async function releaseTarget(ops, store, r) {
 
 /** Has an applied restriction been undone in Checkmarx One since (drift)? */
 async function drifted(ops, r, settings) {
-  if (r.kind === 'user_roles') return (await ops.userRoles(r.targetId)).effective.some((n) => settings.aiRoles.includes(n) && r.state === 'applied');
+  if (r.kind === 'user_roles') return r.state === 'applied' && (await ops.userRoles(r.targetId)).effective.some((n) => rolesToTake(r, settings).includes(n));
   if (r.kind === 'auto_triage') return (await ops.autoTriage(r.targetId)).entry?.enabled === true;
   if (r.kind === 'pr_remediation') return (await ops.prSeverities(r.repoId, r.targetId)).length > 0;
   return false;
@@ -346,6 +423,7 @@ export async function enforce(store, ops, settings, { concurrency = 4, deadline 
     const held = Object.keys(r.refs ?? {}).length > 0;
     if (held && ['pending', 'writing', 'failed'].includes(r.state)) work.push({ r, op: 'apply' });
     else if (held && r.state === 'skipped' && now - Date.parse(r.lastAttemptAt ?? 0) > HOUR) work.push({ r, op: 'apply' });
+    else if (held && r.kind === 'user_roles' && ['applied', 'partial'].includes(r.state) && rolesToTake(r, settings).some((n) => !(r.preState?.roles ?? settings.aiRoles).includes(n))) work.push({ r, op: 'apply' });
     else if (held && ['applied', 'partial'].includes(r.state) && settings.driftEveryCycles && cycle % settings.driftEveryCycles === 0 && now - Date.parse(r.lastVerifiedAt ?? 0) > HOUR) work.push({ r, op: 'verify' });
     else if (!held && r.state !== 'released') work.push({ r, op: 'release' });
   }

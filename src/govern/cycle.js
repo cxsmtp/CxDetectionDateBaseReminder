@@ -97,6 +97,8 @@ export class GovernService {
     this.org = { users: mapOf(org?.users), groups: mapOf(org?.groups), projects: mapOf(org?.projects), applications: mapOf(org?.applications), readAt: org?.readAt ?? null };
     this.dimState = readJson(path.join(deps.dir, 'dimensions.json'), {});
     this.credits = readJson(path.join(deps.dir, 'credits.json'), null);
+    // Checkmarx One's AI access control (CX-3066) on this tenant: { on: true|false|null, checkedAt, error }.
+    this.aiControl = readJson(path.join(deps.dir, 'ai-control.json'), { on: null, checkedAt: null, error: '' });
     this.queue = [];
     this.nextRunAt = null;
     this.#jitter = Math.round((Math.random() * 2 - 1) * MINUTE);
@@ -338,7 +340,7 @@ export class GovernService {
     const run = { id: randomUUID(), trigger: 'enforce', by: '', startedAt: new Date().toISOString(), finishedAt: null, status: 'running', steps: {}, error: '' };
     const promise = (async () => {
       const cx = governClient(client);
-      const events = await enforce(this.holds, new CxOps(cx, this.#deps.connectionOf() ?? {}), this.store.settings, { deadline: Date.now() + DEADLINE_MS, cycle: -1 });
+      const events = await enforce(this.holds, new CxOps(cx, this.#deps.connectionOf() ?? {}), this.enforceSettings(), { deadline: Date.now() + DEADLINE_MS, cycle: -1 });
       this.#handle(events);
       run.steps.enforce = { events: events.length, calls: cx.stats.calls };
       run.status = 'success';
@@ -439,8 +441,11 @@ export class GovernService {
       }
       this.store.saveRequests();
     }
-    // 4. Enforce.
-    const events = await enforce(this.holds, new CxOps(cx, connection), settings, { deadline, cycle: this.#cycleNo });
+    // 4. Enforce: first, whether this tenant has Checkmarx One's AI access control (read-only, each cycle).
+    const ops = new CxOps(cx, connection);
+    await this.#checkAiControl(ops);
+    run.steps.aiControl = this.aiControl.on;
+    const events = await enforce(this.holds, ops, this.enforceSettings(), { deadline, cycle: this.#cycleNo });
     this.#handle(events);
     run.steps.enforce = { events: events.length };
     run.steps.calls = cx.stats.calls;
@@ -448,6 +453,32 @@ export class GovernService {
     run.status = Date.now() > deadline ? 'partial' : partial.length ? 'partial' : 'success';
     if (partial.length) run.error = `Not complete this cycle: ${partial.join(', ')}.`;
     void this.notifier.drain();
+  }
+
+  /** The settings enforcement works with: the Admin's, and whether this tenant has the AI access control (CX-3066). */
+  enforceSettings() {
+    return { ...this.store.settings, aiControlOn: this.aiControl?.on ?? null };
+  }
+
+  /**
+   * Has the tenant Checkmarx One's AI access control? Kept with the time; a check that fails keeps the last answer, so
+   * a passing IAM error never switches what Enforce takes away. Turning on (or off) is audited once.
+   */
+  async #checkAiControl(ops) {
+    const before = this.aiControl?.on ?? null;
+    let on = before;
+    let error = '';
+    try {
+      on = await ops.aiAccessControl();
+    } catch (e) {
+      error = String(e.message ?? e).slice(0, 200);
+    }
+    if (on === null && !error) on = before;
+    this.aiControl = { on, checkedAt: new Date().toISOString(), error };
+    writeAtomic(path.join(this.dir, 'ai-control.json'), JSON.stringify(this.aiControl));
+    if (on !== null && before !== null && on !== before) {
+      this.#audit({ event: 'ai_control.changed', reason: on ? 'Govern: Checkmarx One\'s AI access control is now on for this tenant (create-ai-triage found): Enforce takes away the AI permissions where it follows Checkmarx One.' : 'Govern: Checkmarx One\'s AI access control is no longer found on this tenant: Enforce takes away the AI views where it follows Checkmarx One.', before: { on: before }, after: { on } });
+    }
   }
 
   /** Alert when the credits nobody counts grow (one definition of "not counted", B21). */

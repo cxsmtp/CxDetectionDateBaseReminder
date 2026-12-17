@@ -7,13 +7,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPTS = ['start-mz.cmd', 'start-mz.command'];
 const skip = process.platform === 'win32' ? 'needs sh' : false;
 
-const PASSWORD = 'Ab3cd-Ef4gh-Jk5mn-Pq6rs';
+// A first-Admin password in the generated shape (letters, digits and dashes), made afresh on every run.
+const PASSWORD = Array.from({ length: 4 }, () => randomBytes(3).toString('hex').slice(0, 5)).join('-');
 const FIRST_LOG = ['Starting...', '='.repeat(64), '  First start: an administrator was created. Sign in with:', '      Email:    admin@mission-zero.local', `      Password: ${PASSWORD}`, '='.repeat(64)];
 const LATER_LOG = ['[access] Users already set up in /data; an administrator is boss@acme.example. Lost the password? Run: node scripts/reset-admin.mjs  (in a container: docker exec <name> node scripts/reset-admin.mjs)'];
 
