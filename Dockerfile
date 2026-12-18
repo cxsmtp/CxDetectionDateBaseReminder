@@ -50,9 +50,13 @@ FROM docker.io/library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e09018
 # git: the Beta "code authors" feature reads repository history.
 # tini: reaps git's child processes and passes stop signals on.
 # Time zones (TZ) come from the ICU data Node.js ships with; no tzdata needed.
-# `apk upgrade` takes the base image's OS packages to their latest fixes.
+# `apk upgrade` takes the base image's OS packages to their latest fixes. A build cache would keep
+# the packages of the build that first made this layer, so the release workflow passes its run id as
+# OS_PACKAGES_AS_OF and the upgrade runs on every release build (locally: --build-arg OS_PACKAGES_AS_OF=$(date +%F)).
+ARG OS_PACKAGES_AS_OF=""
 RUN --mount=type=secret,id=ca,required=false \
     if [ -s /run/secrets/ca ]; then cat /run/secrets/ca >> /etc/ssl/certs/ca-certificates.crt; fi && \
+    echo "OS packages as of: ${OS_PACKAGES_AS_OF:-this build}" && \
     apk upgrade --no-cache && \
     apk add --no-cache nodejs~=26 git~=2 tini~=0.19 && \
     addgroup -g 1000 -S node && adduser -u 1000 -S -G node -h /home/node node
