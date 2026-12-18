@@ -124,7 +124,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
 
-## MZ-01.01.37 — 2026-12-17 22:00 UTC · [#161](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/161)
+## MZ-01.01.37 — 2026-12-18 06:50 UTC · [#161](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/161)
 
 - **The image really takes Alpine's OS fixes.** The release build had reused a cached `apk upgrade`, so MZ-01.01.35 and MZ-01.01.36 shipped BusyBox 1.38.0-r9 with four known CVEs. None was reachable, because the server starts only `git`, without a shell. Every release build now runs the upgrade again.
 - **Each release checks it.** Once the image is signed, the release run starts it and turns red if any OS package has a newer build on Alpine.
