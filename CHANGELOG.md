@@ -8,6 +8,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 
 | Version | Requests/s, failed | Report opens p95 | Triage polls p95 | Tests | Dependencies | Checkmarx One |
 | --- | --- | --- | --- | --- | --- | --- |
+| MZ-01.01.38 | 510 and 518/s, 0 (main 512 and 512, 0; two pairs) | 0.3 and 0.4 s (0.6 and 0.2 s) | 73 and 73 ms (78 and 92 ms) | 1,340 + 20 in a browser | 0 vulnerabilities | Scan ebfe2dd1 of this code: 1,372 results, 1,366 marked not exploitable, 6 open: nodemailer's CVE-2026-156110 fixed here; 4 BusyBox CVEs listed against the base image only (none in the shipped image); Branch-Protection and Code-Review |
 | MZ-01.01.37 | 510 and 515/s, 0 (main 519 and 514, 0; two pairs) | 1.0 and 0.9 s (0.6 and 0.6 s; same server code, run-to-run variance) | 357 and 143 ms (278 and 147 ms) | 1,340 + 20 in a browser | 0 vulnerabilities | Scan 5e102acc of main: 1,372 results, 1,366 marked not exploitable, 6 open: 4 BusyBox CVEs in the base image (now really fixed in the shipped image), Branch-Protection and Code-Review |
 | MZ-01.01.36 | 515 and 494/s, 0 (main 504 and 517, 0; two pairs) | 4.8 and 0.7 s (0.4 and 0.8 s; same code, run-to-run variance) | 236 and 193 ms (126 and 184 ms) | 1,338 + 20 in a browser | 0 vulnerabilities | Scan 1eb6de04 of main: 1,370 results, 1,366 marked not exploitable, 4 open (0 / 2 / 2 / 0): Security-Policy (fixed here), the BusyBox CVE in Alpine's base image, Branch-Protection and Code-Review |
 | MZ-01.01.35 | 500, 490 and 515/s, 0 (main 507, 511 and 517, 0; three pairs, the second branch run alongside other tests) | 3.4, 6.9 and 0.3 s (3.2, 3.0 and 2.2 s) | 234, 367 and 74 ms (179, 389 and 178 ms) | 1,338 + 20 in a browser | 0 vulnerabilities | Scan db855470 of this code, the first release on a new project with a wider preset: 1,367 results; every one read, and 1,359 now marked not exploitable in Checkmarx One with their reasons, leaving **8 open (0 / 3 / 5 / 0)**: the container CVE, Branch-Protection and Code-Review, and 5 Scorecard checks this release fixes once main is read. Of the 1,367: 11 fixed (gone from the branch scans) and 5 Scorecard checks fixed for when main is read, 3 hardened, the rest not exploitable ([review](docs/security/mz-01.01.35-review.md)). |
@@ -123,6 +124,12 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.25 | 501/s, 0 | 6.2 s | 689 ms | 331 | 0 | Scan 0d6b0f2e: SAST 4 / 19 / 38 / 77 + 5 API; fixed in MZ-01.00.26 |
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
+
+## MZ-01.01.38 — 2026-12-21 19:10 UTC · [#162](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/162)
+
+- **The mail library takes a security fix.** nodemailer moves from 10.5.0 to 10.6.8, which fixes CVE-2026-156110 (high), published on 20 December. CxMissionZero was not exposed: it never uses `attachDataUrls` and sets no default attachments. Every email it sends works as before.
+- **The shipped image has no BusyBox CVE.** Checkmarx One scanned the published 1.1.37 image itself and found none of the four BusyBox CVEs in it. They stay listed against the Dockerfile's Alpine base image until Alpine rebuilds it ([review](docs/security/mz-01.01.38-review.md)).
+- **Status.** 1,340 tests pass (one is skipped when run as root and passes in CI), with 20 that drive the page in Chromium. `npm audit --omit=dev` finds nothing. Two benchmark pairs: 510 and 518 requests a second against main's 512 and 512, no failed request and no finding sent twice. Report opens took 327 and 394 ms at p95 against main's 610 and 213. Checkmarx One scan ebfe2dd1 of this code: 6 open. They are the 4 BusyBox CVEs on the base image, and Branch-Protection and Code-Review, which are repository settings.
 
 ## MZ-01.01.37 — 2026-12-18 06:50 UTC · [#161](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/161)
 
