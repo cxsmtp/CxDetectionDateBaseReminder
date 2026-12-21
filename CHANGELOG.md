@@ -125,7 +125,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
 
-## MZ-01.01.38 — 2026-12-21 09:30 UTC · [#162](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/162)
+## MZ-01.01.38 — 2026-12-21 19:10 UTC · [#162](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/162)
 
 - **The mail library takes a security fix.** nodemailer moves from 10.5.0 to 10.6.8, which fixes CVE-2026-156110 (high), published on 20 December. CxMissionZero was not exposed: it never uses `attachDataUrls` and sets no default attachments. Every email it sends works as before.
 - **The shipped image has no BusyBox CVE.** Checkmarx One scanned the published 1.1.37 image itself and found none of the four BusyBox CVEs in it. They stay listed against the Dockerfile's Alpine base image until Alpine rebuilds it ([review](docs/security/mz-01.01.38-review.md)).
