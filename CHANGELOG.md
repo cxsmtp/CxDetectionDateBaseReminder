@@ -126,7 +126,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
 
-## MZ-01.01.39 — 2026-12-23 12:10 UTC · [#164](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/164)
+## MZ-01.01.39 — 2026-12-23 22:16 UTC · [#164](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/164)
 
 - **Labs → Scan limits (Beta).** A new Labs page shows, for every person, how many Checkmarx One scans they have running and queued, and holds each person to a limit: one for all users, one per named person, and one for the whole tenant.
 - **Every scan has a person, by email address.** Each scan's initiator is matched to an address from the tenant's users that CxMissionZero already reads, from Settings → Initiator addresses, from addresses seen before and from the default domain, so a username and an address count as one person; bots are marked Bot.
