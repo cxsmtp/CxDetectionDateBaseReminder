@@ -85,6 +85,8 @@ test('in Labs while Beta: the Admin and the Security Analyst see it, a User does
   assert.equal((await ana('PUT', '/api/scan-limits/policy', { policy: { all: { running: 1 } } })).status, 403);
   assert.equal((await ana('POST', '/api/scan-limits/enforce', { on: true })).status, 403);
   assert.equal((await admin('POST', '/api/scan-limits/enforce', { on: true })).status, 400, 'nothing to enforce before a limit is saved');
+  const bad = await admin('PUT', '/api/scan-limits/policy', { policy: { all: { running: -1 } } });
+  assert.deepEqual([bad.status, bad.body.error], [400, 'All users: the running limit must be a whole number, 0 or more.'], 'a wrong limit is said plainly');
 });
 
 test('every initiator is a person by address from the tenant\'s users; bots are bots; only the one stranger has no address', async () => {

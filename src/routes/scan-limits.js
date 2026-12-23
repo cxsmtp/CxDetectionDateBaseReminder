@@ -93,14 +93,9 @@ export function registerScanLimitsRoutes(app, d) {
 
   app.put('/api/scan-limits/policy', ...manage, asyncRoute(async (req, res) => {
     const service = limitsOf();
-    try {
-      service.setPolicy({ policy: req.body?.policy, options: req.body?.options }, who(req));
-    } catch (error) {
-      // Only the sentences the limits are checked with (400) go back to the page; anything else (a file that could
-      // not be written) is the server's own error, answered without its details.
-      if (error.status !== 400) throw error;
-      return res.status(400).json({ error: error.message });
-    }
+    // A limit that is not a whole number throws a 400 with a sentence for the page; the server's error handler sends
+    // that back, and answers anything else (a file that could not be written) without its details.
+    service.setPolicy({ policy: req.body?.policy, options: req.body?.options }, who(req));
     if (integrationSession()) await service.check();
     res.json(view(req, service));
   }));
