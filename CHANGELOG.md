@@ -8,6 +8,7 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 
 | Version | Requests/s, failed | Report opens p95 | Triage polls p95 | Tests | Dependencies | Checkmarx One |
 | --- | --- | --- | --- | --- | --- | --- |
+| MZ-01.01.39 | 482, 458 and 477/s; 0, 5 and 0 (main 475, 488 and 466; 0, 0 and 95; three pairs, noisy host) | 6.0, 9.9 and 9.8 s (7.5, 5.7 and 12.2 s) | 0.6, 1.9 and 1.3 s (0.8, 0.9 and 1.3 s) | 1,353 + 20 in a browser | 0 vulnerabilities | Scan 045d89ae of this code: 1,368 results, 1,357 marked not exploitable, 11 open: 4 BusyBox CVEs listed against the base image only (8 results); 3 new Scan limits SAST results reviewed as not exploitable, to confirm; one more fixed here |
 | MZ-01.01.38 | 510 and 518/s, 0 (main 512 and 512, 0; two pairs) | 0.3 and 0.4 s (0.6 and 0.2 s) | 73 and 73 ms (78 and 92 ms) | 1,340 + 20 in a browser | 0 vulnerabilities | Scan ebfe2dd1 of this code: 1,372 results, 1,366 marked not exploitable, 6 open: nodemailer's CVE-2026-156110 fixed here; 4 BusyBox CVEs listed against the base image only (none in the shipped image); Branch-Protection and Code-Review |
 | MZ-01.01.37 | 510 and 515/s, 0 (main 519 and 514, 0; two pairs) | 1.0 and 0.9 s (0.6 and 0.6 s; same server code, run-to-run variance) | 357 and 143 ms (278 and 147 ms) | 1,340 + 20 in a browser | 0 vulnerabilities | Scan 5e102acc of main: 1,372 results, 1,366 marked not exploitable, 6 open: 4 BusyBox CVEs in the base image (now really fixed in the shipped image), Branch-Protection and Code-Review |
 | MZ-01.01.36 | 515 and 494/s, 0 (main 504 and 517, 0; two pairs) | 4.8 and 0.7 s (0.4 and 0.8 s; same code, run-to-run variance) | 236 and 193 ms (126 and 184 ms) | 1,338 + 20 in a browser | 0 vulnerabilities | Scan 1eb6de04 of main: 1,370 results, 1,366 marked not exploitable, 4 open (0 / 2 / 2 / 0): Security-Policy (fixed here), the BusyBox CVE in Alpine's base image, Branch-Protection and Code-Review |
@@ -124,6 +125,14 @@ Measured for every release: 3000 people at once on a 2 vCPU server, all tests, `
 | MZ-01.00.25 | 501/s, 0 | 6.2 s | 689 ms | 331 | 0 | Scan 0d6b0f2e: SAST 4 / 19 / 38 / 77 + 5 API; fixed in MZ-01.00.26 |
 | MZ-01.00.21 | 505/s, 0 | 6.2 s | 0.7 s | 314 | 0 | not scanned |
 | MZ-01.00.17 | 494/s, 6 | 2.1 s | 240 ms | 303 | 0 | not scanned |
+
+## MZ-01.01.39 — 2026-12-23 12:10 UTC · [#164](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/164)
+
+- **Labs → Scan limits (Beta).** A new Labs page shows, for every person, how many Checkmarx One scans they have running and queued, and holds each person to a limit: one for all users, one per named person, and one for the whole tenant.
+- **Every scan has a person, by email address.** Each scan's initiator is matched to an address from the tenant's users that CxMissionZero already reads, from Settings → Initiator addresses, from addresses seen before and from the default domain, so a username and an address count as one person; bots are marked Bot.
+- **Nobody left without an address.** Anyone still unmatched is marked No address and can be given one on the spot; it is saved under Settings → Initiator addresses, so the Workbench and reminders use it too.
+- **Report only first, Enforce when you choose.** Report only shows the scans past a limit and changes nothing; Enforce, for Admins only, cancels the newest scans past a limit in Checkmarx One at every check, writes each cancel to the audit log and can email the person.
+- **Status.** 1,353 tests pass, with 20 that drive the page in Chromium. `npm audit --omit=dev` finds nothing. Three benchmark pairs on a noisy host: 482, 458 and 477 requests a second against main's 475, 488 and 466. The branch had 5 failed requests in one run and main 95 in another, all in stalls of the host, and no finding was sent twice. Checkmarx One scan 045d89ae: the 4 BusyBox CVEs of the base image, and 3 new results in Scan limits reviewed as not exploitable; a fourth, an error message sent to the page, is fixed ([review](docs/security/mz-01.01.39-review.md)).
 
 ## MZ-01.01.38 — 2026-12-21 19:10 UTC · [#162](https://github.com/cxsmtp/CxDetectionDateBaseReminder/pull/162)
 
