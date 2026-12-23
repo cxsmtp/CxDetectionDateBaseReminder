@@ -4907,3 +4907,60 @@ td .vm-sev { display: inline-flex; width: 70px; vertical-align: middle; margin: 
 .cx-ai-access .v code { font-family: var(--mono); }
 /* Govern settings: the two notes on what Enforce cannot take away (ast-admin, grants on one application or project). */
 .gv-ai-note { margin: 0 0 10px; }
+
+/* ---- Labs → Scan limits (public/scan-limits.js) ---- */
+.scan-limits .gv-top-acts { flex-wrap: wrap; }
+.scan-limits .sl-mode input:checked + span { color: var(--primary); }
+.scan-limits .sl-mode input[value="enforce"]:checked + span { color: var(--danger); }
+.scan-limits .sl-mode input:disabled + span { opacity: .7; cursor: default; }
+.scan-limits #sl-q { min-width: 260px; flex: 0 1 360px; }
+.sl-table td, .sl-table th { vertical-align: middle; }
+.sl-table td.num, .sl-table th.num { text-align: end; font-variant-numeric: tabular-nums; width: 90px; }
+.sl-table td.sl-over { color: var(--danger); font-weight: 650; }
+.sl-row { cursor: pointer; }
+.sl-row:hover > td, .sl-row:focus-visible > td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.sl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sl-row.is-open > td { border-bottom-color: transparent; }
+.sl-person b { font-weight: 600; }
+.sl-person .sl-mail { display: block; margin-top: 1px; color: var(--muted); font-size: 12px; }
+.sl-person .badge { margin-inline-start: 4px; }
+.sl-person .sl-also { display: block; margin-top: 2px; font-size: 11.5px; color: var(--muted); }
+.sl-person .sl-also .gv-mono { font-size: 11.5px; }
+.sl-person button.link { margin-inline-start: 6px; }
+.sl-rule { margin-inline-start: 4px; font-size: 11px; }
+.sl-detail > td { padding-top: 0; background: color-mix(in srgb, var(--primary) 3%, var(--surface)); }
+.sl-scans { list-style: none; margin: 0; padding: 4px 0 8px; display: grid; gap: 4px; }
+.sl-scan { display: grid; grid-template-columns: 78px 1fr auto; align-items: baseline; gap: 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.sl-scan.is-past { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); background: color-mix(in srgb, var(--danger) 5%, var(--surface)); }
+.sl-scan .sl-what small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 1px; }
+.sl-scan .sl-what .gv-mono { font-size: 12px; color: var(--muted); }
+.sl-scan .sl-why { display: block; margin-top: 3px; color: var(--danger); font-size: 12.5px; font-weight: 550; }
+.sl-scan .sl-age { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.sl-st { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .03em; }
+.sl-st-running { color: var(--accent); } .sl-st-queued { color: var(--warn); }
+.sl-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 0 6px; }
+.sl-fix input { min-width: 260px; }
+.sl-empty { margin: 10px 2px 2px; }
+.sl-policy .gv-sub-h { margin-top: 18px; }
+.sl-policy .sl-sub-hint { margin: -4px 0 8px; }
+.sl-limit { display: grid; grid-template-columns: 150px repeat(3, 110px) 1fr; align-items: end; gap: 10px; padding: 8px 0; }
+.sl-limit-user { grid-template-columns: minmax(240px, 1.4fr) 150px repeat(3, 110px) 32px; align-items: start; border-top: 1px solid var(--border); }
+.sl-limit-user .sl-remove { margin-top: 18px; }
+.sl-limit-user:first-child { border-top: 0; }
+.sl-limit-tenant { grid-template-columns: repeat(3, 110px) 1fr; }
+.sl-field { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+.sl-field input, .sl-field select { width: 100%; }
+.sl-field input:disabled { opacity: .55; }
+.sl-who small { color: var(--muted); font-size: 11.5px; }
+.sl-remove { width: 32px; height: 32px; padding: 0; font-size: 18px; line-height: 1; }
+#sl-add { margin-top: 6px; }
+.sl-options { display: grid; gap: 8px; }
+.sl-num { width: 90px; }
+.sl-save-bar { justify-content: flex-end; margin-top: 16px; }
+.sl-save-bar .status { margin-inline-end: auto; }
+.sl-activity .sl-act-scan small { display: block; color: var(--muted); font-size: 11.5px; }
+@media (max-width: 860px) {
+  .sl-limit, .sl-limit-user, .sl-limit-tenant { grid-template-columns: 1fr 1fr; }
+  .sl-scan { grid-template-columns: 1fr; gap: 2px; }
+  .scan-limits #sl-q { min-width: 0; flex: 1 1 100%; }
+}

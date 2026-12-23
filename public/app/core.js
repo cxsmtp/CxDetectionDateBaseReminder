@@ -148,6 +148,9 @@ export function flare(key, kind, text, details = '', spoken = '') {
  * listed that changes something is "Working…" / "Done".
  */
 const ACTIVITIES = [
+  ['PUT', /^\/api\/scan-limits\/policy$/, 'Saving the scan limits…', 'Scan limits saved', { quiet: true }],
+  ['POST', /^\/api\/scan-limits\/enforce$/, 'Switching the scan limits…', 'Scan limits switched'],
+  ['POST', /^\/api\/scan-limits\/check$/, 'Reading the scans running and queued…', 'Scans read'],
   ['PUT', /^\/api\/settings$/, 'Saving settings…', 'Settings saved', { lock: false, key: 'settings' }],
   ['POST', /^\/api\/settings\/import-env$/, 'Applying the .env file and checking each connection…', '.env file applied'],
   ['POST', /^\/api\/settings\/connections\/check$/, 'Checking the connections…', 'Connections checked'],

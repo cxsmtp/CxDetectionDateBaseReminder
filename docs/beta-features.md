@@ -1,6 +1,6 @@
 # Beta features
 
-**Who may use Labs (from MZ-01.01.09).** Labs and every item in it are permissions on the role, under **People & roles → Labs**: **See Labs** (`labs.view`) and one for each item, **Labs: Code authors**, **Labs: Match usernames**, **Labs: Fusion results**, **Labs: FAE Flush**, **Labs: Status board**, **Labs: Consolidated view** and **Labs: Govern** (`labs.<item>`). While an item is in Beta, a role needs both See Labs and the item's own permission; an item behind an activation code also needs its code in force. **Labs** shows in the menu only while one of its items is turned on for the person, so a role without any sees no Labs at all. What a person may do inside an item still follows the other permissions (running FAE Flush also needs the Checkmarx One integration; the Status board, Fetch findings; Govern, its own `govern.*` permissions; the Consolidated view, the Admin's tick for that person). **Beta features** (`beta.use`) no longer opens Labs: it covers SLAs while they are in Beta and the source-code host tokens that Code authors and Match usernames read.
+**Who may use Labs (from MZ-01.01.09).** Labs and every item in it are permissions on the role, under **People & roles → Labs**: **See Labs** (`labs.view`) and one for each item, **Labs: Code authors**, **Labs: Match usernames**, **Labs: Fusion results**, **Labs: FAE Flush**, **Labs: Status board**, **Labs: Consolidated view**, **Labs: Govern** and **Labs: Scan limits** (`labs.<item>`). While an item is in Beta, a role needs both See Labs and the item's own permission; an item behind an activation code also needs its code in force. **Labs** shows in the menu only while one of its items is turned on for the person, so a role without any sees no Labs at all. What a person may do inside an item still follows the other permissions (running FAE Flush also needs the Checkmarx One integration; the Status board, Fetch findings; Govern, its own `govern.*` permissions; the Consolidated view, the Admin's tick for that person). **Beta features** (`beta.use`) no longer opens Labs: it covers SLAs while they are in Beta and the source-code host tokens that Code authors and Match usernames read.
 
 Updating from an earlier version keeps everyone's access, once: a role that held Beta features gets every Labs item; one that may fetch findings, the Status board; one with a Govern permission, Govern; and the role of anyone ticked for the consolidated view, the Consolidated view. New installations: Admin and Security Analyst have every Labs item, User and Security Champion the Status board and Govern. Untick what a role should not see.
 
@@ -11,6 +11,7 @@ Updating from an earlier version keeps everyone's access, once: a role that held
 - **Fusion results, once final:** everyone who loads findings sees **Labs → Fusion results** and the Workbench's **Fusion** column.
 - **FAE Flush, once final:** it moves out of Labs to the top of **Act** (FAE Flush, Workbench, Automation, Dashboard), for anyone who manages the Checkmarx One integration; the Workbench stays the home page.
 - **Govern, once final:** it moves out of Labs to the **Credits** group of the menu, after Audit; everyone holding a Govern permission keeps using it as before.
+- **Scan limits, once final:** it loses its Beta label and everyone who loads findings sees the scans running and queued against the limits; changing the limits and Enforce still need **Scan limits: manage**.
 
 Every change of stage is in the audit log.
 
@@ -314,3 +315,12 @@ Labs → **Govern** (held back until its activation code is applied, scope `feat
 - **Code off**: its cycles stop and its page is gone; restrictions already made stay until the code is back and someone restores them.
 - **Once final**: it moves out of Labs to the **Credits** group of the menu, after Audit.
 - **Before making it final:** keep every budget in Monitor until the figures match what Checkmarx One shows for your own users and projects and the Attribution queue is settled; then switch one budget to Enforce and check that Restore puts everything back.
+
+## Scan limits
+
+Labs → **Scan limits** (MZ-01.01.39, no activation code): how many Checkmarx One scans each person may have running and queued at once. Everything about it is in [Scan limits](scan-limits.md); for people using it, the [user guide](user-guide.md#labs-scan-limits).
+
+- **Who**: the roles holding See Labs and Labs: Scan limits (Admin and Security Analyst on a new installation; updating gives the built-in Security Analyst both, once). Changing the limits and switching Enforce need **Scan limits: manage** (`scanLimits.manage`), an Admin permission.
+- **Who each scan is**: its initiator resolved to an email address from Settings → Initiator addresses, the tenant's users (the Workbench's IAM directory, or IAM's users list when the key may not read it), addresses found before and the default domain. Bots are bots; anyone left is marked **No address** and can be given one on the spot.
+- **What it reads and changes**: every 60 seconds by default, the tenant's running and queued scans (`GET /api/scans`), with the server's own key; nothing until a limit is saved. In **Report only** (the default) nothing changes in Checkmarx One; in **Enforce** the newest scans past a limit are cancelled (`PATCH /api/scans/{id}`), each in the audit log.
+- **Before making it final:** keep it in Report only until the scans it would cancel are the ones you expect for your own users, and a first Enforce has cancelled only those.

@@ -95,6 +95,17 @@ export const FEATURES = [
     beforeFinal: 'Keep it in Beta (budgets in Monitor) until the figures match what Checkmarx One shows for your own users and projects, and the Attribution queue is settled; then switch a first budget to Enforce and check that Restore puts everything back.',
   },
   {
+    id: 'scanLimits',
+    labs: true,
+    name: 'Scan limits',
+    summary: 'How many Checkmarx One scans each person may have running and queued at once: a limit for all users, limits of their own for named people and one for the whole tenant, each person known by their email address. In Report only the scans past a limit are shown; in Enforce they are cancelled in Checkmarx One.',
+    // Once final: whoever may load findings sees it; changing the limits and Enforce still need Scan limits: manage.
+    permission: 'findings.fetch',
+    usableWith: ['findings.fetch'],
+    whenFinal: ['It loses its Beta label; everyone who loads findings sees the scans running and queued against the limits (no Labs permission needed). Changing the limits and Enforce still need “Scan limits: manage”.'],
+    beforeFinal: 'Keep it in Beta until, in Report only, the scans it would cancel are the ones you expect for your own users, and a first Enforce has cancelled only those.',
+  },
+  {
     id: 'valueMap',
     labs: true,
     name: 'Value Map',

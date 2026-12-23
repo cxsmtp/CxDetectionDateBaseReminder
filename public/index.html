@@ -111,6 +111,7 @@
     <link rel="modulepreload" href="qr.js" />
     <link rel="modulepreload" href="speedsters.js" />
     <link rel="modulepreload" href="status-board.js" />
+    <link rel="modulepreload" href="scan-limits.js" />
     <link rel="modulepreload" href="table-tools.js" />
     <link rel="modulepreload" href="tenant-colour.js" />
     <link rel="modulepreload" href="tenant-menu.js" />
@@ -213,6 +214,10 @@
           <a href="#/govern" data-route="govern" class="tab" id="nav-govern" data-group="labs" data-stage="labs" data-perm="feature.govern">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17a8 8 0 0 1 16 0" /><path d="M12 17l4-5" /><path d="M4 21h16" /></svg>
             <span>Govern</span><span class="badge warn nav-beta" data-beta-badge="govern">Beta</span>
+          </a>
+          <a href="#/limits" data-route="limits" class="tab" id="nav-limits" data-group="labs" data-stage="labs" data-perm="feature.scanLimits">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12" /><path d="M6 21h12" /><path d="M7 3c0 5 10 5 10 9s-10 4-10 9" /><path d="M17 3c0 5-10 5-10 9s10 4 10 9" /></svg>
+            <span>Scan limits</span><span class="badge warn nav-beta" data-beta-badge="scanLimits">Beta</span>
           </a>
         </nav>
         <div class="sidebar-tools" id="sidebar-tools" hidden>
@@ -3031,6 +3036,81 @@ BITBUCKET_TOKEN_2=…  BITBUCKET_URL_2=https://bitbucket.acme.com</pre>
           </div>
 
           <!-- ================= Labs → Govern (Beta): who may use how many AI credits, and what happens at the limit ================= -->
+          <div id="page-limits" class="page scan-limits" hidden>
+            <section class="panel gv-top" id="sl-top">
+              <div class="panel-head"><h2>Scan limits <span class="badge warn" data-beta-badge="scanLimits">Beta</span> <button type="button" class="help-q" aria-expanded="false" aria-controls="help-sl" aria-label="What is this?" title="What is this?">?</button></h2></div>
+              <p class="gv-lede">How many Checkmarx One scans each person may have running and queued at once.</p>
+              <div class="gv-top-acts">
+                <span id="sl-checked"></span>
+                <span class="flush-seg sl-mode" id="sl-mode" role="radiogroup" aria-label="Mode">
+                  <label><input type="radio" name="sl-mode" value="report" checked /><span>Report only</span></label>
+                  <label><input type="radio" name="sl-mode" value="enforce" /><span>Enforce</span></label>
+                </span>
+                <button type="button" class="sm" id="sl-check">Check now</button>
+              </div>
+              <p class="help-text gv-help" id="help-sl">Checkmarx One has no limit per person, so CxMissionZero reads the scans running and queued in the tenant (with the server's own Checkmarx One key) and holds each person to their limit. Each scan's initiator is turned into the person's email address from the tenant's own users, the addresses given under Settings → Initiator addresses and those found before, so a username and an address are one person. <strong>Report only</strong> shows the scans past a limit and lists them under Activity; nothing changes in Checkmarx One. <strong>Enforce</strong> cancels them there: past a running limit the newest running scans, past a queued limit the newest queued ones. A scan queued less than a minute ago is left alone. Each cancel is in the audit log.</p>
+            </section>
+            <p class="gv-note" id="sl-note" hidden></p>
+            <div class="gv-figs" id="sl-figs" role="group" aria-label="Scan limits figures" hidden></div>
+            <p class="status" id="sl-status" role="status"></p>
+            <div class="ptabs" role="tablist" aria-label="Scan limits" data-ptabs="limits">
+              <button type="button" role="tab" class="ptab" data-pt="people">People <em class="ptab-count" id="sl-n-people"></em></button>
+              <button type="button" role="tab" class="ptab" data-pt="limits">Limits</button>
+              <button type="button" role="tab" class="ptab" data-pt="activity">Activity <em class="ptab-count" id="sl-n-activity"></em></button>
+            </div>
+
+            <div class="ptpanel" data-ptpanel="limits:people" role="tabpanel">
+              <section class="panel" id="sl-people">
+                <div class="gv-tools">
+                  <input type="search" id="sl-q" placeholder="Search people, projects or branches" aria-label="Search people, projects or branches" />
+                  <span class="gv-grow"></span>
+                  <button type="button" class="sm" id="sl-csv">Export CSV</button>
+                </div>
+                <div class="table-wrap"><table class="data-table sl-table" id="sl-table">
+                  <thead><tr><th>Person</th><th class="num">Running</th><th class="num">Queued</th><th>Limit</th><th>Status</th></tr></thead>
+                  <tbody id="sl-rows"></tbody>
+                </table></div>
+                <p class="hint sl-empty" id="sl-empty" hidden></p>
+              </section>
+            </div>
+
+            <div class="ptpanel" data-ptpanel="limits:limits" role="tabpanel" hidden>
+              <section class="panel sl-policy" id="sl-policy">
+                <div class="panel-head"><div><h2>Limits</h2><p class="hint">Running and queued are counted separately; Total counts them together. Leave a box empty for no limit on it.</p></div><span class="badge warn" id="sl-dirty" hidden>Unsaved changes</span></div>
+                <p class="gv-note info" id="sl-readonly" hidden>Only someone with “Scan limits: manage” can change the limits.</p>
+                <h3 class="gv-sub-h">All users</h3>
+                <div id="sl-all-row"></div>
+                <h3 class="gv-sub-h">People with a limit of their own</h3>
+                <p class="hint sl-sub-hint">Their own limit replaces the one for all users. Choose them from the tenant's users by email address.</p>
+                <div id="sl-user-rows"></div>
+                <datalist id="sl-people-list"></datalist>
+                <button type="button" class="sm" id="sl-add">Add a person</button>
+                <h3 class="gv-sub-h">Whole tenant <span class="hint">optional</span></h3>
+                <p class="hint sl-sub-hint">At most this many across everyone, after each person's own limit. Unlimited people are not counted.</p>
+                <div id="sl-tenant-row"></div>
+                <h3 class="gv-sub-h">Options</h3>
+                <div class="sl-options">
+                  <label class="gv-inline"><input type="checkbox" id="sl-keep-running" /> <span>Never cancel a scan that is already running</span></label>
+                  <label class="gv-inline"><input type="checkbox" id="sl-notify" /> <span>Email the person when a scan of theirs is cancelled</span></label>
+                  <label class="gv-inline"><span>Leave a new scan alone for</span> <input type="number" id="sl-grace" min="0" max="86400" class="sl-num" /> <span>seconds</span></label>
+                  <label class="gv-inline"><span>Check every</span> <input type="number" id="sl-interval" min="30" max="3600" class="sl-num" /> <span>seconds</span></label>
+                </div>
+                <div class="actions sl-save-bar"><span class="status error" id="sl-policy-msg" role="alert"></span><button type="button" class="sm" id="sl-revert">Revert</button><button type="button" class="primary sm" id="sl-save">Save limits</button></div>
+              </section>
+            </div>
+
+            <div class="ptpanel" data-ptpanel="limits:activity" role="tabpanel" hidden>
+              <section class="panel" id="sl-activity-panel">
+                <div class="panel-head"><div><h2>Activity</h2><p class="hint">The scans past a limit (each once), the cancels, and every change to the limits. Cancels and changes are in the audit log too.</p></div><button type="button" class="sm" id="sl-activity-csv">Export CSV</button></div>
+                <div class="table-wrap"><table class="data-table sl-activity" id="sl-activity">
+                  <thead><tr><th>When</th><th>What</th><th>Scan</th><th>Person</th><th>Why</th></tr></thead>
+                  <tbody></tbody>
+                </table></div>
+                <p class="hint sl-empty" id="sl-activity-empty" hidden>Nothing yet.</p>
+              </section>
+            </div>
+          </div>
+
           <div id="page-govern" class="page govern viz" hidden>
             <section class="panel gv-top" id="gv-top">
               <div class="panel-head"><h2>Govern <span class="badge warn" data-beta-badge="govern">Beta</span> <button type="button" class="help-q" aria-expanded="false" aria-controls="help-gv" aria-label="What is this?" title="What is this?">?</button></h2></div>
@@ -4477,6 +4557,19 @@ BITBUCKET_TOKEN_2=…  BITBUCKET_URL_2=https://bitbucket.acme.com</pre>
         <div class="actions">
           <button value="go" class="primary" id="remediate-go">Remediate</button>
           <button value="cancel" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="sl-dialog" class="notice-dialog" aria-labelledby="sl-dialog-title">
+      <form method="dialog">
+        <div class="notice-head">
+          <span class="notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12" /><path d="M6 21h12" /><path d="M7 3c0 5 10 5 10 9s-10 4-10 9" /><path d="M17 3c0 5-10 5-10 9s10 4 10 9" /></svg></span>
+          <h2 id="sl-dialog-title">Enforce the scan limits?</h2>
+        </div>
+        <div id="sl-dialog-body"></div>
+        <div class="actions">
+          <button value="go" class="primary" id="sl-dialog-go">Enforce</button>
+          <button value="cancel" formnovalidate>Keep Report only</button>
         </div>
       </form>
     </dialog>

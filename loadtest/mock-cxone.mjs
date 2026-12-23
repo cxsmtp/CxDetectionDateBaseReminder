@@ -151,6 +151,18 @@ const govExtra = new Map();
 const govFail = new Set();
 const GOV_GROUPS = [{ id: 'eng', name: 'Engineering', path: '/Engineering', subGroups: [{ id: 'team-a', name: 'team-a', path: '/Engineering/team-a', subGroups: [] }, { id: 'team-b', name: 'team-b', path: '/Engineering/team-b', subGroups: [] }] }, { id: 'team-c', name: 'team-c', path: '/team-c', subGroups: [] }];
 const GOV_GROUP_LIST = [GOV_GROUPS[0], ...GOV_GROUPS[0].subGroups, GOV_GROUPS[1]];
+// LIVE_SCANS=1 (Labs → Scan limits): scans running and queued now, by initiators that are usernames, addresses and
+// bots; PATCH /api/scans/{id} {"status":"Canceled"} takes one away.
+const LIVE_AT = Date.now();
+const liveScan = (id, initiator, status, minutesAgo, project, branch = 'main', origin = 'GitHub') => ({ id, initiator, status, createdAt: new Date(LIVE_AT - minutesAgo * 60_000).toISOString(), projectId: `p${project}`, projectName: `acme/service-${project}`, branch, sourceOrigin: origin, sourceType: 'git' });
+const liveScans = process.env.LIVE_SCANS === '1' ? [
+  liveScan('live-j1', 'cx-julian-chuan', 'Running', 34, 0), liveScan('live-j2', 'julian.chuan@acme.io', 'Running', 21, 1, 'feature/login'), liveScan('live-j3', 'cx-julian-chuan', 'Queued', 12, 2), liveScan('live-j4', 'Julian.Chuan@acme.io', 'Queued', 6, 0, 'release/2.4'),
+  liveScan('live-u1', 'uma', 'Running', 41, 1), liveScan('live-u2', 'uma@acme.io', 'Queued', 4, 2, 'fix/xss'),
+  liveScan('live-s1', 'sean.casey', 'Running', 9, 0, 'main', 'Azure DevOps'),
+  liveScan('live-d1', 'dependabot[bot]', 'Queued', 3, 1, 'dependabot/npm/lodash-4.17.21'), liveScan('live-d2', 'dependabot[bot]', 'Queued', 3, 2, 'dependabot/npm/axios-1.7.4'),
+  liveScan('live-x1', 'contractor-ravi', 'Queued', 7, 1, 'spike/api', 'CLI'),
+] : [];
+
 const GOV_USERS = [
   { id: 'u-admin', username: 'admin', email: 'admin@acme.io', firstName: 'Ada', lastName: 'Admin', groups: ['/Engineering'] },
   { id: 'u-uma', username: 'uma', email: 'uma@acme.io', firstName: 'Uma', lastName: 'User', groups: ['/Engineering/team-a'] },
@@ -378,6 +390,20 @@ http.createServer((req, res) => {
         const id = `rescan-${pid}-${rescans.size + 1}`;
         rescans.set(id, { projectId: pid, at: Date.now(), tags: body.tags ?? {}, branch: body.handler.branch, config: body.config });
         return send(201, { id, status: 'Queued' });
+      }
+      if (req.method === 'PATCH' && (sm0 = u.pathname.match(/^\/api\/scans\/([^/]+)$/)) && liveScans.some((x) => x.id === decodeURIComponent(sm0[1]))) {
+        bump('scan-cancel');
+        const body = JSON.parse(b || '{}');
+        if (body.status !== 'Canceled') return send(400, { message: 'status must be Canceled' });
+        liveScans.splice(liveScans.findIndex((x) => x.id === decodeURIComponent(sm0[1])), 1);
+        return send(204);
+      }
+      if (u.pathname === '/api/scans' && liveScans.length && u.searchParams.getAll('statuses').some((x) => /^(running|queued)$/i.test(x))) {
+        bump('scans-live');
+        const want = new Set(u.searchParams.getAll('statuses').map((x) => x.toLowerCase()));
+        const hits = liveScans.filter((x) => want.has(x.status.toLowerCase()));
+        const lim = Math.min(1000, Number(u.searchParams.get('limit') || 100));
+        return send(200, { scans: hits.slice(offset, offset + lim), totalCount: hits.length, filteredTotalCount: hits.length });
       }
       if (u.pathname === '/api/scans') {
         bump('scans');
@@ -739,6 +765,13 @@ http.createServer((req, res) => {
         return send(200, { users: GOV_USERS.slice(first, first + max).map((x) => ({ ...x, isEnabled: true, roles: [...govEffective(x.id)] })), filteredCount: GOV_USERS.length });
       }
       if ((gm = u.pathname.match(/^\/auth\/realms\/([^/]+)\/groups$/))) { bump('iam-groups'); return send(200, GOV_GROUPS); }
+      // The IAM directory (the Workbench resolves initiators with it): only with LIVE_SCANS=1, so other tests keep
+      // reading the directory as refused.
+      if (process.env.LIVE_SCANS === '1' && u.pathname.match(/^\/auth\/admin\/realms\/[^/]+\/users$/)) {
+        bump('iam-directory');
+        const first = Number(u.searchParams.get('first') || 0), max = Number(u.searchParams.get('max') || 100);
+        return send(200, GOV_USERS.slice(first, first + max).map(({ id, username, email, firstName, lastName }) => ({ id, username, email, firstName, lastName })));
+      }
       if ((gm = u.pathname.match(/^\/auth\/admin\/realms\/[^/]+\/clients$/))) { bump('iam-clients'); return send(200, u.searchParams.get('clientId') === 'ast-app' ? [{ id: 'ast-app-uuid', clientId: 'ast-app' }] : []); }
       if ((gm = u.pathname.match(/^\/auth\/admin\/realms\/[^/]+\/users\/([^/]+)\/role-mappings\/clients\/ast-app-uuid(\/composite)?$/))) {
         const uid = decodeURIComponent(gm[1]);
