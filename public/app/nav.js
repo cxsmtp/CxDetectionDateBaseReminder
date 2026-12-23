@@ -4,6 +4,7 @@
 import { initCalculator } from '../calculator/page.js';
 import { initFaeFlush } from '../fae-flush.js';
 import { initStatusBoard } from '../status-board.js';
+import { initScanLimits } from '../scan-limits.js';
 import { loadValueMap } from './value-map.js';
 import { initConsolidated } from '../consolidated.js';
 import { initGovern } from '../govern.js';
@@ -52,6 +53,8 @@ export const PAGE_PERMS = {
   consolidated: 'feature.consolidated',
   // Govern (Labs): once its activation code is applied, for holders of a govern.* permission.
   govern: 'feature.govern',
+  // Scan limits (Labs, Beta): for the roles holding Labs and its own permission.
+  limits: 'feature.scanLimits',
   logs: '',
   help: '', // everyone may ask for help
   calculator: 'projections.use',
@@ -137,10 +140,10 @@ const ROUTE_ALIASES = { iam: 'access', 'credit-control': 'credits' };
  * Act → Follow up → Prove, plus Set up: what each page is for, shown as the coloured label beside its title.
  * The menu groups the pages more coarsely (Act, Credits, Set up, Labs: data-group in index.html).
  */
-const STAGES = { valuemap: 'labs', govern: 'labs', status: 'labs', consolidated: 'labs', flush: 'labs', dashboard: 'act', automation: 'act', beta: 'labs', fusion: 'labs', reports: 'followup', credits: 'prove', fusioncredits: 'prove', impact: 'prove', audit: 'prove', calculator: 'plan', access: 'setup', settings: 'setup', logs: 'setup' };
+const STAGES = { valuemap: 'labs', govern: 'labs', limits: 'labs', status: 'labs', consolidated: 'labs', flush: 'labs', dashboard: 'act', automation: 'act', beta: 'labs', fusion: 'labs', reports: 'followup', credits: 'prove', fusioncredits: 'prove', impact: 'prove', audit: 'prove', calculator: 'plan', access: 'setup', settings: 'setup', logs: 'setup' };
 export const STAGE_LABELS = { act: 'Act', followup: 'Follow up', prove: 'Prove', govern: 'Govern', plan: 'Plan', setup: 'Set up', labs: 'Labs' };
 /** The tab group on each page (data-ptabs). */
-const PAGE_TABS = { valuemap: 'valuemap', govern: 'govern', consolidated: 'consolidated', flush: 'flush', dashboard: 'dash', automation: 'automation', credits: 'credits', fusioncredits: 'fusioncredits', impact: 'impact', audit: 'audit', access: 'access', beta: 'beta', logs: 'logs', calculator: 'calculator' };
+const PAGE_TABS = { valuemap: 'valuemap', govern: 'govern', limits: 'limits', consolidated: 'consolidated', flush: 'flush', dashboard: 'dash', automation: 'automation', credits: 'credits', fusioncredits: 'fusioncredits', impact: 'impact', audit: 'audit', access: 'access', beta: 'beta', logs: 'logs', calculator: 'calculator' };
 export const visitedPages = new Set();
 export const scrollMemory = new Map();
 
@@ -367,6 +370,7 @@ const PAGE_LOADERS = {
   status: () => statusBoard.load(),
   consolidated: () => consolidatedView.load(),
   govern: () => governPage.load(),
+  limits: () => scanLimits.load(),
   audit: () => renderAudit(),
   access: () => loadAccess(),
   help: () => loadHelp(),
@@ -392,6 +396,7 @@ const PAGE_RETURN = {
   status: () => statusBoard.load({ quiet: true }),
   consolidated: () => consolidatedView.load({ quiet: true }),
   govern: () => governPage.load({ quiet: true }),
+  limits: () => scanLimits.load({ quiet: true }),
   automation: () => loadAutomation(),
   settings: reloadSettingsPage,
   credits: () => loadUsage(),
@@ -793,6 +798,7 @@ const PAGE_TITLES = {
   status: ['Status board', 'Labs: every project\'s last scan and results at a glance'],
   consolidated: ['Consolidated view', 'Labs: every connected tenant in one place, read only'],
   govern: ['Govern', 'Labs: who may use how many AI credits, and what happens at the limit'],
+  limits: ['Scan limits', 'Labs: how many scans each person may have running and queued at once'],
   help: ['Get help', 'Support cases and enhancements'],
   calculator: ['Cx Credits Calculator', 'The credits a customer needs'],
 };
@@ -814,6 +820,7 @@ let faeFlush; // set by wirePagesAndPalette(), when the page loads
 let statusBoard; // set by wirePagesAndPalette(), when the page loads
 let consolidatedView; // set by wirePagesAndPalette(), when the page loads
 let governPage; // set by wirePagesAndPalette(), when the page loads
+let scanLimits; // set by wirePagesAndPalette(), when the page loads
 export let calculator; // set by wirePagesAndPalette(), when the page loads
 
 /** A page outside the four stages: Get help, or a tool. */
@@ -897,6 +904,7 @@ export function wirePagesAndPalette() {
   faeFlush = initFaeFlush({ api, $, esc: escapeHtml, toast, showError, setStatus, can, fmtDateTime, t });
   statusBoard = initStatusBoard({ api, $, toast, showError, setStatus, fmtDateTime });
   consolidatedView = initConsolidated({ api, $, toast, showError, setStatus, fmtDateTime });
+  scanLimits = initScanLimits({ api, $, toast, showError, setStatus, fmtDateTime, can });
   governPage = initGovern({ api, $, toast, showError, setStatus, fmtDateTime, t, handleAuthLoss, me: () => state.me?.user, active: () => state.page === 'govern' });
   calculator = initCalculator({ api, $, esc: escapeHtml, toast, setStatus, showError, handleAuthLoss, fmtDateTime, me: () => state.me, can, impactOn: () => Boolean(state.me?.unlocked?.impact) });
 

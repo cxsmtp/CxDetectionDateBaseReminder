@@ -43965,5 +43965,707 @@
   "seen": [
    "connection: cxone › p › What Enforce takes away"
   ]
+ },
+ "<span class=\"badge warn\">Before making it final</span> Keep it in Beta until, in Report only, the scans it would cancel are the ones you expect for your own users, and a first Enforce has cancelled only those.": {
+  "kind": "html",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Add a person": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Admin: Labs: Scan limits": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Admin: Scan limits: manage": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "All users": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Also as": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "any": {
+  "kind": "attr:placeholder",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "At most this many across everyone, after each person's own limit. Unlimited people are not counted.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Blocked": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Bot": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Change the scan limits (for all users, for named people, for the whole tenant) and switch them to Enforce: scans past a limit are then cancelled in Checkmarx One.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Check every": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Checkmarx One has no limit per person, so CxMissionZero reads the scans running and queued in the tenant (with the server's own Checkmarx One key) and holds each person to their limit. Each scan's initiator is turned into the person's email address from the tenant's own users, the addresses given under Settings → Initiator addresses and those found before, so a username and an address are one person. <strong>Report only</strong> shows the scans past a limit and lists them under Activity; nothing changes in Checkmarx One. <strong>Enforce</strong> cancels them there: past a running limit the newest running scans, past a queued limit the newest queued ones. A scan queued less than a minute ago is left alone. Each cancel is in the audit log.": {
+  "kind": "html",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Email the person when a scan of theirs is cancelled": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Enforce the scan limits?": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Give an address": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "How many Checkmarx One scans each person may have running and queued at once: a limit for all users, limits of their own for named people and one for the whole tenant, each person known by their email address. In Report only the scans past a limit are shown; in Enforce they are cancelled in Checkmarx One.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "How many Checkmarx One scans each person may have running and queued at once.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "It loses its Beta label; everyone who loads findings sees the scans running and queued against the limits (no Labs permission needed). Changing the limits and Enforce still need “Scan limits: manage”.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Keep Report only": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Labs: how many scans each person may have running and queued at once": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Labs: Scan limits": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Leave a new scan alone for": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Limit": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Limits": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Never cancel a scan that is already running": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "No address": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "No limits yet.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "No one yet.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Nothing is held to a limit until one is saved under Limits. The scans running and queued are shown below.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Only someone with “Scan limits: manage” can change the limits.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "optional": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Options": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Past a limit": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "People scanning": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "People with a limit of their own": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Queued": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Queued: all users": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Queued: whole tenant": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Reading the scans running and queued…": {
+  "kind": "busy",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Report only": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Revert": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Rule": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Rule: all users": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Running and queued are counted separately; Total counts them together. Leave a box empty for no limit on it.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Running: all users": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Running: whole tenant": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Save limits": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Saving the scan limits…": {
+  "kind": "busy",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Scan initiators that are not a bot and could not be resolved to an email address": {
+  "kind": "attr:title",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Scan limits": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Scan limits <span class=\"badge warn\">Beta</span>": {
+  "kind": "html",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Scan limits figures": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Scan limits saved": {
+  "kind": "busy",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Scan limits switched": {
+  "kind": "busy",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Scan limits: manage <span class=\"badge warn\">Admin</span>": {
+  "kind": "html",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Search people, projects or branches": {
+  "kind": "attr:placeholder",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "seconds": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Security Analyst: Labs: Scan limits": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Security Analyst: Scan limits: manage": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Security Champion: Labs: Scan limits": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Security Champion: Scan limits: manage": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "See every person’s running and queued Checkmarx One scans against the scan limits, and what is past a limit.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Switching the scan limits…": {
+  "kind": "busy",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Tenant users": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "The scans past a limit (each once), the cancels, and every change to the limits. Cancels and changes are in the audit log too.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "The tenant's users whose email addresses initiators are resolved with": {
+  "kind": "attr:title",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Their own limit replaces the one for all users. Choose them from the tenant's users by email address.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Total: all users": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Total: whole tenant": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Unlimited": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Unsaved changes": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "User: Labs: Scan limits": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "User: Scan limits: manage": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Whole tenant": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Without an address": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "The scans are read with the server's own key: connect it under Settings → Checkmarx One.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "The last check did not finish.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Enforcing:": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "scans past a limit are cancelled in Checkmarx One.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Report only:": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "scans past a limit are shown and listed under Activity; nothing is cancelled.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Switched on": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Blocked · {0} to cancel": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "{0} past the limit": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Within the limit": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "own": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "all users": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Being cancelled:": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Would be cancelled:": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Nothing running or queued.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Email address": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Save the address": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Kept under Settings → Initiator addresses: the Workbench and reminders use it too.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "No one matches.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "No scans are running or queued in Checkmarx One.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "From now on, scans past a limit are cancelled in Checkmarx One at every check, every {0} seconds. The people whose scans are cancelled have to start them again.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "{0} scan is past a limit now and will be cancelled at once.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "{0} scans are past a limit now and will be cancelled at once.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Each cancel is in the audit log. Report only stops it again at any time.": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Cancelled": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Could not cancel": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Check failed": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Limits saved": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Enforce on": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "As all users": {
+  "kind": "text",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Only someone with “Scan limits: manage” can switch this.": {
+  "kind": "attr:title",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Person {0}": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Remove this person": {
+  "kind": "attr:aria-label",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Address saved: the Workbench and reminders use it too.": {
+  "kind": "message",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Limits saved.": {
+  "kind": "message",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Limits saved. Some addresses are not users of the tenant: their limit applies only to scans started under that address.": {
+  "kind": "message",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Save a limit first: with no limit there is nothing to enforce.": {
+  "kind": "message",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "The server is not connected to Checkmarx One (Settings → Checkmarx One).": {
+  "kind": "message",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Check every {0} to {1} seconds.": {
+  "kind": "message",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Reading the scans running and queued in Checkmarx One…": {
+  "kind": "message",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
+ },
+ "Leave a new scan alone for {0} to {1} seconds.": {
+  "kind": "message",
+  "seen": [
+   "limits (MZ-01.01.39: Labs → Scan limits)"
+  ]
  }
 }

@@ -73,6 +73,8 @@ export const PERMISSIONS = [
   { id: 'labs.statusBoard', group: 'Labs', label: 'Labs: Status board', description: 'Every project\u2019s last scan and its results at a glance (once its activation code is in force). Also needs Fetch findings.' },
   { id: 'labs.consolidated', group: 'Labs', label: 'Labs: Consolidated view', description: 'Every connected tenant in one place, read only (once its activation code is in force), and only for the people an Admin also ticks under People & roles.' },
   { id: 'labs.govern', group: 'Labs', label: 'Labs: Govern', description: 'Credit governance (once its activation code is in force). What they may do there still follows the Govern permissions.' },
+  { id: 'labs.scanLimits', group: 'Labs', label: 'Labs: Scan limits', description: 'See every person\u2019s running and queued Checkmarx One scans against the scan limits, and what is past a limit.' },
+  { id: 'scanLimits.manage', group: 'Labs', label: 'Scan limits: manage', description: 'Change the scan limits (for all users, for named people, for the whole tenant) and switch them to Enforce: scans past a limit are then cancelled in Checkmarx One.', special: true },
   { id: 'labs.valueMap', group: 'Labs', label: 'Labs: Value Map', description: 'What the tenant\u2019s Checkmarx One has been used for since its first scan and the value it brought: findings reported, fixed in code, changed away and reoccurred, scans, branches, integrations, people and bots, contributing developers and licence usage, and the value report as slides. Also needs Fetch findings.' },
   { id: 'activation.view', group: 'Settings', label: 'See the Activation codes page', description: 'Open Settings → Activation codes read-only: which add-ons are unlocked, and until when.' },
   { id: 'activation.manage', group: 'Settings', label: 'Activation codes', description: 'Enter the activation codes that unlock add-ons on this installation (Hebrew; several Checkmarx One tenants), or turn them off.', special: true },
@@ -262,6 +264,11 @@ export class IamStore {
       this.#migrated = true;
     }
     if (!state.migrations.includes(ROLES_LABS)) state.migrations.push(ROLES_LABS);
+    if (Object.keys(raw).length && !migrations.includes(ROLES_SCAN_LIMITS)) {
+      migrateRolesScanLimits(state);
+      this.#migrated = true;
+    }
+    if (!state.migrations.includes(ROLES_SCAN_LIMITS)) state.migrations.push(ROLES_SCAN_LIMITS);
     return state;
   }
 
@@ -845,7 +852,16 @@ function migrateRolesGovern(state) {
  * permission Govern; and the role of anyone an Admin ticked for the consolidated view keeps it for them.
  */
 const ROLES_LABS = 'roles-labs';
-export const LABS_ITEM_PERMISSIONS = ['labs.codeAuthors', 'labs.identityMatching', 'labs.fusionResults', 'labs.faeFlush', 'labs.statusBoard', 'labs.consolidated', 'labs.govern', 'labs.valueMap'];
+/**
+ * Labs → Scan limits (MZ-01.01.39), once, on roles an older version saved: the built-in Security Analyst sees it,
+ * as on a new installation (changing the limits stays the Admin's: Scan limits: manage).
+ */
+const ROLES_SCAN_LIMITS = 'roles-scan-limits';
+function migrateRolesScanLimits(state) {
+  const analyst = state.roles.analyst;
+  if (analyst && !analyst.locked && Array.isArray(analyst.permissions)) analyst.permissions = [...new Set([...analyst.permissions, 'labs.view', 'labs.scanLimits'])];
+}
+export const LABS_ITEM_PERMISSIONS = ['labs.codeAuthors', 'labs.identityMatching', 'labs.fusionResults', 'labs.faeFlush', 'labs.statusBoard', 'labs.consolidated', 'labs.govern', 'labs.scanLimits', 'labs.valueMap'];
 function migrateRolesLabs(state) {
   const ticked = new Set(state.users.filter((u) => u.consolidated === true).map((u) => u.role));
   for (const [id, role] of Object.entries(state.roles)) {

@@ -84,6 +84,7 @@ import { GovernService } from './govern/cycle.js';
 import { registerGovernRoutes } from './govern/routes.js';
 // Labs → Status board and Consolidated view (beta): their routes and the Workbench fetch's hooks.
 import { registerLabsRoutes } from './labs-routes.js';
+import { registerScanLimitsRoutes } from './routes/scan-limits.js';
 import { checkOutboundUrl } from './outbound-url.js';
 import { SessionStore, readSessionCookie } from './session.js';
 // What the route modules (src/routes/) and this file share that needs nothing of the running server.
@@ -1405,6 +1406,14 @@ setInterval(() => {
     }
   });
 }, GOVERN_TICK_MS).unref?.();
+
+// ---- Labs → Scan limits (beta): how many scans each person may have running and queued (src/routes/scan-limits.js) --
+// Each tenant with a limit saved is checked on its own interval (default every minute) with its Checkmarx One
+// integration key; in Enforce the scans past a limit are cancelled there, and each cancel is in the audit log.
+registerScanLimitsRoutes(app, {
+  tenancy, settingsStore, integrationSession, productActive, asyncRoute, requireFeature, requirePermission, logSafe,
+  sendMail: (message, to) => sendReminderMail(presenter.exit(() => sendingSettings()), message, { to, exact: true }),
+});
 
 // ---- Labs → Status board and Consolidated view (beta): src/labs-routes.js ------------------------------------------
 // The board reads the session's Workbench data; the consolidated view reads each tenant's own memory and writes one

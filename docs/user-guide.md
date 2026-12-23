@@ -1413,6 +1413,15 @@ Budgets of AI credits, and what happens at the limit: the credits command center
 - **Settings** (Admins): the cycle, the lookback window, how Enforce stops AI spend and the roles it removes for each action, AI-only groups, email and a signed webhook, and a permission check of the server's Checkmarx One key.
 - **Safe by default**: nothing changes in Checkmarx One unless a budget is in Enforce; every change is written ahead, checked by reading it again, reversible, and in the audit log. CxMissionZero's own AI Triage and Remediation stop at once for a project or person whose enforced budget is used up.
 
+## Labs: Scan limits
+
+How many Checkmarx One scans each person may have running and queued at once. In Labs while it is in Beta, with no activation code, for the roles holding **See Labs** and **Labs: Scan limits** (the Admin and the Security Analyst); changing the limits and Enforce need **Scan limits: manage** (Admin). Everything about it is in [Scan limits](scan-limits.md).
+
+- **Every scan has a person, by email address**: each scan's initiator is resolved from Settings → Initiator addresses, the tenant's users read from Checkmarx One (as for the Workbench), addresses found before and the default domain, so a username and an address are one person. Bots are marked **Bot**; anyone left is marked **No address**, and **Give an address** on their row saves one for every name they scanned under.
+- **The limits**: for all users, for named people (chosen by email address from the tenant's users; **Unlimited** for a bot, **Blocked** for someone who must not scan) and, optionally, for the whole tenant. Each has **Running**, **Queued** and **Total**. Options: never cancel a running scan, email the person when a scan of theirs is cancelled, leave a new scan alone for so many seconds (60), check every so many seconds (60).
+- **Report only** (the default) shows the scans past a limit, with why, and lists each under Activity; nothing changes in Checkmarx One. **Enforce** (asks first) cancels them there: the newest scans past each limit. Each cancel is in the audit log.
+- **People**: one row per person, with running, queued, the limit and whose rule it is, and a status; click a row for its scans. **Limits** and **Activity** (the last 500 decisions), each with **Export CSV**.
+
 ## Logs page
 
 Three tabs: **Activity in this browser**, **User activity** (for anyone who may see the audit log) and **Troubleshooting log**.
