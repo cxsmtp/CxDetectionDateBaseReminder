@@ -20,10 +20,10 @@
   },
   "dependencies": {
     "compression": "^1.8.2",
-    "dotenv": "^16.4.5",
-    "express": "^4.19.2",
-    "imapflow": "^2.2.6",
-    "nodemailer": "^10.6.8"
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "imapflow": "^2.15.1",
+    "nodemailer": "^10.6.10"
   },
   "overrides": {
     "debug": "^4.4.3"
